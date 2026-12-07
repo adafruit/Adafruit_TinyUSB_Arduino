@@ -97,7 +97,7 @@ class Status(Tmp):
 
     def test_missing_versions_are_unknown(self):
         out = self.tmp / 'x.json'
-        run('status', '--board', 'espressif_s3_devkitm', '--attempt', '1', '--outcome', 'failure',
+        run('status', '--board', 'adafruit_metro_esp32s3', '--attempt', '1', '--outcome', 'failure',
             '--versions', str(self.tmp / 'none.json'), '--out', str(out))
         self.assertEqual(json.loads(out.read_text())['platform'], {'id': None, 'version': None})
 

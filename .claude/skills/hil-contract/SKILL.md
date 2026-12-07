@@ -1,6 +1,6 @@
 ---
 name: hil-contract
-description: The Adafruit TinyUSB Arduino HIL contract, under agentrc's `hil` rules. Use when running the Arduino HIL battery on rig boards (Raspberry Pi Pico, Pico W, Pico 2, Adafruit Fruit Jam, Metro M4, ESP32-S3 DevKitM, ESP32-P4 Function EV), when a HIL run fails, hangs or reports a board locked, when reading its report, or for a manual session (flash, GDB, console, a command) on a rig board from hw-validator or hw-debugger.
+description: The Adafruit TinyUSB Arduino HIL contract, under agentrc's `hil` rules. Use when running the Arduino HIL battery on rig boards (Raspberry Pi Pico, Pico W, Pico 2, Adafruit Fruit Jam, Metro M4, Metro ESP32-S3, ESP32-P4 Function EV), when a HIL run fails, hangs or reports a board locked, when reading its report, or for a manual session (flash, GDB, console, a command) on a rig board from hw-validator or hw-debugger.
 ---
 
 # HIL contract
@@ -45,18 +45,19 @@ A roster entry:
   so this harness and tinyusb's exclude each other on a shared board.
 - `uid`: the DUT's USB serial under Arduino firmware (Limits, commissioning); for a host board or a `no_serial`
   board, the board's tinyusb farm id, unused here.
-- `usb_port`: the sysfs bus port the DUT enumerates at; the DUT must be there. Required for esptool boards.
+- `usb_port`: the sysfs bus port the DUT enumerates at; the DUT must be there. Required for ESP boards.
 - `no_serial`: `true` for firmware with an empty serial string (ESP32 under Arduino, Limits): the harness then tells
   the DUT by `usb_port` alone, as the serial-less device there.
-- `probe`: the serial of the debug probe wired to the board (esptool: its USB-UART bridge's), its key in agentrc's
-  board registry (`skills/hil/boards.json`), which supplies the flasher. A dev PC's unregistered board carries its own
-  `flasher` instead (the `hil` skill's Flashers: `openocd`, `jlink` or `esptool` here).
+- `probe`: the serial of the debug probe wired to the board (esptool: its USB-UART bridge's; openocd_esp: the chip's
+  USB-Serial/JTAG or its FTDI JTAG adapter's), its key in agentrc's board registry (`skills/hil/boards.json`), which
+  supplies the flasher. A dev PC's unregistered board carries its own `flasher` instead (the `hil` skill's Flashers:
+  `openocd`, `jlink`, `esptool` or `openocd_esp` here).
 - `debug.openocd`: the openocd config the GDB session uses. A registered board whose registry entry has a `debug`
   takes it from there and its roster entry keeps none (a differing copy is refused as drift). With `debug.tool`
   `openocd-esp32`, exactly `-f board/<chip>-builtin.cfg`, `debug.uid` the chip's USB-Serial/JTAG serial and
   `debug.usb_port` its bus-port, no `vid_pid`. The harness checks that serial at that port and passes the port as
-  openocd's `adapter usb location`; agentrc's whole-bus lookup refuses while a serial-less 303a:1001 (the S3's Arduino
-  DUT) is on the host. No `debug`: no GDB route.
+  openocd's `adapter usb location`; agentrc's whole-bus lookup refuses while a serial-less 303a:1001 is on the host.
+  No `debug`: no GDB route.
 - `arduino.tests`: the tests the battery runs, all of the board's role (device or host, the build contract's board
   table). The devices wired to a host board's USB port are agentrc's board registry's `dev_attached` (the `hil`
   skill's Board registry), resolved into the entry by `probe`, and a registered board's come only from there: its
@@ -111,10 +112,9 @@ The harness admits a record only when:
 - it was built at the checkout's HEAD on a clean tree, or the staged manifest's head on a rig;
 - every image hashes as recorded.
 
-A record carries the image its flasher writes: the ELF for openocd, the HEX for J-Link, and for esptool the ESP
-core's `flash_args` with every image it names (`boot_app0.bin` snapshotted from the core) at its offset. ESP32 rig
-builds compile `test/hil/esp32_ts3usb30.cpp` into each sketch: its `initVariant()` switches the farm's USB mux
-(TS3USB30, GPIO47 high) to this host. The battery and the restore take clean records only. A manual flash or GDB
+A record carries the image its flasher writes: the ELF for openocd, the HEX for J-Link, and for esptool and
+openocd_esp the ESP core's `flash_args` with every image it names (`boot_app0.bin` snapshotted from the core) at its
+offset. The battery and the restore take clean records only. A manual flash or GDB
 session also takes an experimental record (`--experimental`, same HEAD, a dirty tree allowed, its diff saved beside
 it).
 
@@ -164,14 +164,14 @@ python3 $H/hil_remote.py session close <id>                         # restore th
   halted: check the firmware after the session. The session's end runs `resume` (on the RP2040 after polling both
   cores, or core1 stays halted). Breakpoints are hardware ones, and there is no flash `load`: reflash with `flash`. The
   ESP32-P4 goes through `openocd-esp32` on its USB-Serial/JTAG, built by agentrc's `hil_openocd_esp` checks, with
-  `ESP_FLASH_SIZE 0` so the attach does not reset a memory-protected app; the ESP32-S3 has no GDB route (Limits).
-- `console` captures the board's console for `--seconds` into `console.log` (its tail in the JSON), with
-  `console.times` holding one JSON line per chunk (`t`, its capture time after the open, not the wire time) and the
-  reset's mark: the CMSIS-DAP probe's VCOM (the target's UART0), or an esptool board's USB-UART bridge (UART0: the ESP
-  boot log). `--reset` resets with the console open: through the probe, or on an esptool board esptool's hard reset
-  on the open bridge's RTS/DTR lines (EN low 100 ms), so the ROM banner is kept. A serial error ends the capture
-  with what was read and fails the command. Never run it while a flash holds the bridge: one session command at a time
-  sees to that.
+  `ESP_FLASH_SIZE 0` so the attach does not reset a memory-protected app; the Metro ESP32-S3 has no GDB route (Limits).
+- `console` captures the board's console for `--seconds` into `console.log` (its tail in the JSON), with `console.times`
+  holding one JSON line per chunk (`t`, its capture time after the open, not the wire time) and the reset's mark: the
+  CMSIS-DAP probe's VCOM (the target's UART0), or an esptool board's USB-UART bridge (UART0: the ESP boot log); an
+  openocd_esp board has none. `--reset` resets with the console open: through the probe, or on an esptool board
+  esptool's hard reset on the open bridge's RTS/DTR lines (EN low 100 ms), so the ROM banner is kept. A serial error
+  ends the capture with what was read and fails the command. Never run it while a flash holds the bridge: one session
+  command at a time sees to that.
 - `check` runs a device test (`--test`, default `cdc_echo`) against the firmware as it runs, without flashing: the one
   DUT enumerated with the record's VID:PID for that test's sketch. Use it after a GDB session or a reset; it shows the
   function works, not which image is flashed nor every core's state (a halted RP2040 core1 leaves Arduino's
@@ -321,23 +321,19 @@ it again, and if it stays `closed: false`, keep the hold and report.
   from a checkout on the board's host and is not staged by `hil_remote.py`; host boards have nothing to commission.
   The ci.lan boards' uids come from tinyusb's roster; the battery confirmed the Pico's and the Fruit Jam's.
 - **ESP32 identity:** under Arduino the ESP32-S3 and ESP32-P4 enumerate with an empty serial string (the library's ESP32
-  `TinyUSB_Port_GetSerialNumber` returns none), so the roster marks each `no_serial` and pins it by `usb_port` (S3
-  11-1.3, P4 11-1.1 on ci.lan):
-  the DUT candidate is the device there with no cached sysfs `serial`, since while esptool runs the S3's ROM
-  USB-Serial/JTAG appears at the same port as `303a:1001` with its MAC as serial; a failed serial read would also leave
-  none, so the test run on the candidate is the evidence. The S3 enumerates as `303a:1001`, its core variant's
-  `USB_VID`/`USB_PID`; the P4 as `239a:cafe`.
-- **ESP32-S3 GDB:** its OTG controller takes the PHY its USB-Serial/JTAG uses, and the farm wires no pad JTAG: no GDB
-  under Arduino. The P4's USB-Serial/JTAG has its own port (60:55:F9:F9:87:15 at 11-1.2), so its GDB works.
+  `TinyUSB_Port_GetSerialNumber` returns none), so the roster marks each `no_serial` and pins it by `usb_port`
+  (Metro S3 21-2.6, P4 21-2.2 on ci.lan, both found by the battery): the DUT candidate is the device there with no
+  cached sysfs `serial`; a failed serial read would also leave none, so the test run on the candidate is the evidence.
+  The Metro S3 enumerates as `239a:8145`, its core variant's `USB_VID`/`USB_PID`; the P4 as `239a:cafe`.
+- **ESP flashing:** both ESP boards flash through agentrc's `openocd_esp` provider: the P4 through its
+  USB-Serial/JTAG (30:ED:A0:E0:C9:02 at 21-2.1, its own port), the Metro S3 through an ESP-Prog's FTDI JTAG
+  (86666369) on its pads. Neither has a console route.
+- **Metro ESP32-S3 GDB:** the harness's GDB route takes only a chip's built-in USB-Serial/JTAG config, so the Metro
+  S3, debugged over pad JTAG, has none. The P4's USB-Serial/JTAG has its own port, so its GDB works.
 - **RP2040/RP2350:** a probe reset resets only the cores (RP2040 datasheet 2.4.2.9) and leaves the USB controller
   attached; the firmware's `dcd_init` then resets it without a disconnect the host sees, so the host keeps a dead
   enumeration. The harness clears `SIE_CTRL.PULLUP_EN` through the probe before each flash and console reset so the
   host sees the new image enumerate.
-- **Shared hub 11-1 on ci.lan:** the S3 (11-1.3) and the P4's OTG (11-1.1) and USB-Serial/JTAG (11-1.2) share a hub
-  whose port events Linux handles one port at a time. Each esptool connect to the P4 brings its ROM download device
-  up at full speed on 11-1.1, where it never enumerates; such a failing enumeration once held the hub for 32 s and a
-  concurrent S3 restore missed its 20 s window (its retried `session close` passed). Run S3 and P4 sessions one after
-  the other.
 - **Shared VID:PID:** the library ignores the rp2040 core's board VID/PID (`Adafruit_USBD_Device.cpp`), so every RP2040
   and RP2350 board enumerates as `239a:cafe`; the harness tells boards apart by serial.
 - **Metro M4 ELF:** the SAMD51 ELF's first load segment starts at 0x0 (headers and padding). Flashing the ELF, or GDB
@@ -353,6 +349,8 @@ it again, and if it stays `closed: false`, keep the hold and report.
     flash stub. A retry passed; reflash before judging the firmware after a failed flash.
   - On the RP2040, and on the RP2350 (Fruit Jam, 1 of 3), a GDB `continue` prints openocd SMP resume errors (core1
     sits in the bootrom). The breakpoint is still reached.
-- **Missing documentation:** the Fruit Jam, Metro M4 and the farm's USB mux fixture are not in the reference library.
-  The rig facts above rest on the RP2040, RP2350 and SAMD51 datasheets, the TS3USB30 datasheet (S high selects D2),
-  tinyusb's ESP32 board files (GPIO47) and observed behaviour.
+  - While another user's openocd-esp32 selects a serial-less FTDI by bus port (tinyusb's Kaluga), the busy check
+    cannot rule out the Metro S3's ESP-Prog and refuses it (row not run, `refused: probe check`, 2026-12-08); run it
+    again once that session ends.
+- **Missing documentation:** the Fruit Jam and Metro M4 are not in the reference library. The rig facts above rest on
+  the RP2040, RP2350 and SAMD51 datasheets and observed behaviour.

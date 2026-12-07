@@ -68,14 +68,15 @@ class Tables(unittest.TestCase):
     def test_roster_is_valid_and_names_rig_boards(self):
         boards = E.load_roster(ROOT / 'test/hil/ci.json')
         self.assertEqual(set(boards), {'raspberry_pi_pico', 'adafruit_fruit_jam', 'metro_m4_express',
-                                       'raspberry_pi_pico_w', 'raspberry_pi_pico2', 'espressif_s3_devkitm',
+                                       'raspberry_pi_pico_w', 'raspberry_pi_pico2', 'adafruit_metro_esp32s3',
                                        'espressif_p4_function_ev'})
-        for name, b in boards.items():   # the S3's OTG takes its USB-Serial/JTAG PHY: no debug route
-            self.assertEqual('openocd' in b.get('debug', {}), name != 'espressif_s3_devkitm')
+        for name, b in boards.items():   # the Metro S3's pad JTAG has no GDB route here
+            self.assertEqual('openocd' in b.get('debug', {}), name != 'adafruit_metro_esp32s3')
         raw = json.loads((ROOT / 'test/hil/ci.json').read_text())['boards']   # the registry holds the others' routes
         self.assertEqual([b['name'] for b in raw if 'debug' in b], ['espressif_p4_function_ev'])
-        for name in ('espressif_s3_devkitm', 'espressif_p4_function_ev'):   # Arduino on ESP32 reports no serial
+        for name in ('adafruit_metro_esp32s3', 'espressif_p4_function_ev'):   # Arduino on ESP32 reports no serial
             self.assertTrue(boards[name]['no_serial'])
+            self.assertEqual(boards[name]['flasher']['name'], 'openocd_esp')
 
     def test_local_example_roster_is_valid(self):
         self.assertEqual(list(E.load_roster(ROOT / 'test/hil/local.example.json')), ['raspberry_pi_pico'])
