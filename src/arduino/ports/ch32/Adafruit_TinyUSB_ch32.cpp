@@ -89,6 +89,17 @@ __attribute__((interrupt("WCH-Interrupt-fast"))) void OTG_FS_IRQHandler(void) {
 }
 #endif
 
+#if defined(CH32X035)
+__attribute__((interrupt("WCH-Interrupt-fast"))) void USBFS_IRQHandler(void) {
+  tud_int_handler(0);
+}
+
+__attribute__((interrupt("WCH-Interrupt-fast"))) void
+USBFSWakeUp_IRQHandler(void) {
+  tud_int_handler(0);
+}
+#endif
+
 #endif
 
 // USBHS
@@ -136,7 +147,54 @@ void TinyUSB_Port_InitDevice(uint8_t rhport) {
   RCC_UTMI1cmd(ENABLE);
   RCC_HBPeriphClockCmd(RCC_HBPeriph_USBHS1, ENABLE);
 #endif
-#if CFG_TUD_WCH_USBIP_FSDEV || CFG_TUD_WCH_USBIP_USBFS
+#if defined(CH32X035)
+  #if F_CPU != 48000000
+    #error "CH32X035 USB requires the 48 MHz clock"
+  #endif
+  // USBFS runs from the 48 MHz HSI with no USB clock divider. The PHY and its
+  // pins are configured through AFIO->CTLR, which the SDK header leaves
+  // unnamed.
+  const uint32_t AFIO_CTLR_UDM_PUE_MASK = 0x03;
+  const uint32_t AFIO_CTLR_UDP_PUE_MASK = 0x0C;
+  const uint32_t AFIO_CTLR_UDP_PUE_10K = 0x08;
+  const uint32_t AFIO_CTLR_UDP_PUE_1K5 = 0x0C;
+  const uint32_t AFIO_CTLR_USB_PHY_V33 = 0x40;
+  const uint32_t AFIO_CTLR_USB_IOEN = 0x80;
+
+  RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO | RCC_APB2Periph_GPIOC, ENABLE);
+  RCC_AHBPeriphClockCmd(RCC_AHBPeriph_USBFS, ENABLE);
+
+  // PC16 = UDM (floating input), PC17 = UDP (input pull-up), as in WCH's
+  // USBFS device examples.
+  GPIO_InitTypeDef gpio = {0};
+  gpio.GPIO_Pin = GPIO_Pin_16;
+  gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+  GPIO_Init(GPIOC, &gpio);
+  gpio.GPIO_Pin = GPIO_Pin_17;
+  gpio.GPIO_Mode = GPIO_Mode_IPU;
+  GPIO_Init(GPIOC, &gpio);
+
+  // The PHY setting depends on VDD: at 3.3 V it needs USB_PHY_V33 and a 1.5k
+  // UDP pull-up, at 5 V a 10k pull-up. Detect VDD with the PVD at 4.0 V, then
+  // restore the previous PVD level.
+  RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
+  const uint32_t pwr_ctlr = PWR->CTLR;
+  PWR_PVDLevelConfig(PWR_PVDLevel_4V0);
+  delayMicroseconds(10);
+  const bool vdd_5v = PWR_GetFlagStatus(PWR_FLAG_PVDO) == RESET;
+  PWR->CTLR = pwr_ctlr;
+
+  uint32_t afio_ctlr =
+      AFIO->CTLR & ~(AFIO_CTLR_UDM_PUE_MASK | AFIO_CTLR_UDP_PUE_MASK |
+                     AFIO_CTLR_USB_PHY_V33);
+  if (vdd_5v) {
+    afio_ctlr |= AFIO_CTLR_UDP_PUE_10K;
+  } else {
+    afio_ctlr |= AFIO_CTLR_USB_PHY_V33 | AFIO_CTLR_UDP_PUE_1K5;
+  }
+  AFIO->CTLR = afio_ctlr | AFIO_CTLR_USB_IOEN;
+
+#elif CFG_TUD_WCH_USBIP_FSDEV || CFG_TUD_WCH_USBIP_USBFS
   // Full speed OTG or FSDev
 
 #if defined(CH32V10x)
