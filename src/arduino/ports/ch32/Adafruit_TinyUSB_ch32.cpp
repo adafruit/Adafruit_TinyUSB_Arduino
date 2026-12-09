@@ -95,7 +95,7 @@ __attribute__((interrupt("WCH-Interrupt-fast"))) void USBFS_IRQHandler(void) {
 }
 
 __attribute__((interrupt("WCH-Interrupt-fast"))) void
-  USBFSWakeUp_IRQHandler(void) {
+USBFSWakeUp_IRQHandler(void) {
   tud_int_handler(0);
 }
 #endif
@@ -184,7 +184,7 @@ void TinyUSB_Port_InitDevice(uint8_t rhport) {
   const bool vdd_5v = PWR_GetFlagStatus(PWR_FLAG_PVDO) == RESET;
   PWR->CTLR = pwr_ctlr;
 
-  uint32_t AFIO_CTLR_MASK = 
+  uint32_t AFIO_CTLR_MASK =
       AFIO_CTLR_UDM_PUE_MASK | AFIO_CTLR_UDP_PUE_MASK | AFIO_CTLR_USB_PHY_V33;
   uint32_t afio_ctlr = AFIO->CTLR & ~AFIO_CTLR_MASK;
   if (vdd_5v) {
