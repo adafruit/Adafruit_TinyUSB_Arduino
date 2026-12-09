@@ -94,8 +94,7 @@ __attribute__((interrupt("WCH-Interrupt-fast"))) void USBFS_IRQHandler(void) {
   tud_int_handler(0);
 }
 
-__attribute__((interrupt("WCH-Interrupt-fast"))) void
-USBFSWakeUp_IRQHandler(void) {
+__attribute__((interrupt("WCH-Interrupt-fast"))) void USBFSWakeUp_IRQHandler(void) {
   tud_int_handler(0);
 }
 #endif
@@ -148,9 +147,9 @@ void TinyUSB_Port_InitDevice(uint8_t rhport) {
   RCC_HBPeriphClockCmd(RCC_HBPeriph_USBHS1, ENABLE);
 #endif
 #if defined(CH32X035)
-  #if F_CPU != 48000000
-    #error "CH32X035 USB requires the 48 MHz clock"
-  #endif
+#if F_CPU != 48000000
+#error "CH32X035 USB requires the 48 MHz clock"
+#endif
   // USBFS runs from the 48 MHz HSI with no USB clock divider. The PHY and its
   // pins are configured through AFIO->CTLR, which the SDK header leaves
   // unnamed.
@@ -184,9 +183,8 @@ void TinyUSB_Port_InitDevice(uint8_t rhport) {
   const bool vdd_5v = PWR_GetFlagStatus(PWR_FLAG_PVDO) == RESET;
   PWR->CTLR = pwr_ctlr;
 
-  uint32_t afio_ctlr =
-      AFIO->CTLR & ~(AFIO_CTLR_UDM_PUE_MASK | AFIO_CTLR_UDP_PUE_MASK |
-                     AFIO_CTLR_USB_PHY_V33);
+  uint32_t AFIO_CTLR_MASK = AFIO_CTLR_UDM_PUE_MASK | AFIO_CTLR_UDP_PUE_MASK | AFIO_CTLR_USB_PHY_V33;
+  uint32_t afio_ctlr = AFIO->CTLR & ~AFIO_CTLR_MASK;
   if (vdd_5v) {
     afio_ctlr |= AFIO_CTLR_UDP_PUE_10K;
   } else {
