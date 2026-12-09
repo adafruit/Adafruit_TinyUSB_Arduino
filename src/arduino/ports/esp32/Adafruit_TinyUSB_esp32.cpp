@@ -31,8 +31,7 @@
 #include "esp_mac.h"
 #include "sdkconfig.h"
 
-// ESP32 will use the arduino-esp32 core initialization
-// These port API is empty to prevent compilation error
+// EnterDFU and InitDevice are empty: the arduino-esp32 core initializes USB
 
 void TinyUSB_Port_EnterDFU(void) {}
 

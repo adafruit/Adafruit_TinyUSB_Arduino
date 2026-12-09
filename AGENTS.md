@@ -24,8 +24,8 @@
   (SAMD, nRF, RP2040, CH32) the core initialises and services the stack through that header's `TinyUSB_Device_*`
   functions (nRF from the library's own RTOS task); elsewhere (STM32, mbed RP2040) `TINYUSB_NEED_POLLING_TASK` is set
   and sketches call `TinyUSBDevice.begin()` and `TinyUSBDevice.task()`. ESP32 differs throughout: its core owns
-  TinyUSB initialisation and the task, CDC is the core's, the port hooks are empty and `TinyUSB_Device_FlushCDC` is
-  not built.
+  TinyUSB initialisation and the task, CDC is the core's, the port hooks are empty but for the serial number (the
+  factory MAC) and `TinyUSB_Device_FlushCDC` is not built.
 - The RP2040 and SAMD cores compile their own bundled copy of `Adafruit_TinyUSB_API.h`, `Adafruit_USBD_CDC.h` and
   `Adafruit_USBD_Interface.h` (the build reports the live set as foreign headers); changing a declaration they rely
   on needs a matching core update.
