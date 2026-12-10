@@ -70,12 +70,13 @@ class Tables(unittest.TestCase):
         self.assertEqual(set(boards), {'raspberry_pi_pico', 'adafruit_fruit_jam', 'metro_m4_express',
                                        'raspberry_pi_pico_w', 'raspberry_pi_pico2', 'adafruit_metro_esp32s3',
                                        'espressif_p4_function_ev'})
-        for name, b in boards.items():   # the Metro S3's pad JTAG has no GDB route here
-            self.assertEqual('openocd' in b.get('debug', {}), name != 'adafruit_metro_esp32s3')
+        for b in boards.values():
+            self.assertIn('openocd', b.get('debug', {}))
         raw = json.loads((ROOT / 'test/hil/ci.json').read_text())['boards']   # the registry holds the others' routes
-        self.assertEqual([b['name'] for b in raw if 'debug' in b], ['espressif_p4_function_ev'])
-        for name in ('adafruit_metro_esp32s3', 'espressif_p4_function_ev'):   # Arduino on ESP32 reports no serial
-            self.assertTrue(boards[name]['no_serial'])
+        self.assertEqual([b['name'] for b in raw if 'debug' in b],
+                         ['espressif_p4_function_ev', 'adafruit_metro_esp32s3'])
+        for name in ('adafruit_metro_esp32s3', 'espressif_p4_function_ev'):   # the ESP32 port reports the MAC
+            self.assertRegex(boards[name]['uid'], r'^[0-9A-F]{12}$')
             self.assertEqual(boards[name]['flasher']['name'], 'openocd_esp')
 
     def test_local_example_roster_is_valid(self):

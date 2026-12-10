@@ -28,16 +28,24 @@
 
 #include <stdint.h>
 
-// ESP32 will use the arduino-esp32 core initialization
-// These port API is empty to prevent compilation error
+#include "esp_mac.h"
+#include "sdkconfig.h"
+
+// EnterDFU and InitDevice are empty: the arduino-esp32 core initializes USB
 
 void TinyUSB_Port_EnterDFU(void) {}
 
 void TinyUSB_Port_InitDevice(uint8_t rhport) { (void)rhport; }
 
+// The factory base MAC, unique per chip: an EUI-64 where the chip has 802.15.4,
+// as esp_efuse_mac_get_default() writes it there (esp_hw_support/mac_addr.c)
 uint8_t TinyUSB_Port_GetSerialNumber(uint8_t serial_id[16]) {
-  (void)serial_id;
-  return 0;
+#if CONFIG_SOC_IEEE802154_SUPPORTED
+  uint8_t const len = 8;
+#else
+  uint8_t const len = 6;
+#endif
+  return (esp_efuse_mac_get_default(serial_id) == ESP_OK) ? len : 0;
 }
 
 #if 0

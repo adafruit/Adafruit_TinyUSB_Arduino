@@ -43,14 +43,11 @@
     {
       "name": "espressif_p4_function_ev",
       "uid": "30EDA0E0C902",
-      "usb_port": "21-2.2",
-      "no_serial": true,
       "probe": "30:ED:A0:E0:C9:02",
       "debug": {
         "openocd": "-f board/esp32p4-builtin.cfg",
         "tool": "openocd-esp32",
-        "uid": "30:ED:A0:E0:C9:02",
-        "usb_port": "21-2.1"
+        "uid": "30:ED:A0:E0:C9:02"
       },
       "arduino": {
         "tests": ["cdc_echo", "hid_inout", "msc_ramdisk"]
@@ -59,9 +56,12 @@
     {
       "name": "adafruit_metro_esp32s3",
       "uid": "3485189B54A4",
-      "usb_port": "21-2.6",
-      "no_serial": true,
       "probe": "86666369",
+      "debug": {
+        "openocd": "-f board/esp32s3-ftdi.cfg",
+        "tool": "openocd-esp32",
+        "uid": "86666369"
+      },
       "arduino": {
         "tests": ["cdc_echo", "hid_inout", "msc_ramdisk"]
       }
