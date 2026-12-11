@@ -46,6 +46,11 @@ __attribute__((interrupt)) void USBHS1_IRQHandler(void) { tud_int_handler(0); }
 // The board supplies its bootloader's reset convention, if it has one.
 void ch32TinyUSBEnterBootloader(void) __attribute__((weak));
 
+#if defined(CH32V20x)
+// TinyUF2's double-tap magic 0xf01669ef, cut to the 16-bit backup register.
+#define TINYUF2_DOUBLE_TAP_MAGIC 0xF016
+#endif
+
 // USBD (fsdev)
 #if CFG_TUD_WCH_USBIP_FSDEV
 __attribute__((interrupt("WCH-Interrupt-fast"))) void
@@ -213,7 +218,7 @@ void TinyUSB_Port_EnterDFU(void) {
   // at reset. Without TinyUF2 installed, this only restarts the sketch.
   RCC_APB1PeriphClockCmd(RCC_APB1Periph_BKP | RCC_APB1Periph_PWR, ENABLE);
   PWR_BackupAccessCmd(ENABLE);
-  BKP->DATAR10 = 0xF016;
+  BKP->DATAR10 = TINYUF2_DOUBLE_TAP_MAGIC;
   NVIC_SystemReset();
 #endif
   // Reset to Boot ROM
