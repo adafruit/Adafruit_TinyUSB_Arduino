@@ -103,6 +103,8 @@ __attribute__((interrupt("WCH-Interrupt-fast"))) void USBHS_IRQHandler(void) {
 }
 #endif
 
+void tusb_ch32_no_breakpoint(void) {}
+
 void yield(void) {
   tud_task();
   if (tud_cdc_connected()) {
