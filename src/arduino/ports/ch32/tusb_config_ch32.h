@@ -80,6 +80,13 @@ extern "C" {
 #define CFG_TUD_ENDPOINT0_SIZE 64
 
 //------------- CLASS -------------//
+// A failed TinyUSB assert runs ebreak on RISC-V. With no debugger attached that
+// traps and stops the chip, so on CH32 a failed assert just returns, as it does
+// on ARM and ESP32.
+#ifndef CFG_TUSB_DEBUG_BREAKPOINT
+#define CFG_TUSB_DEBUG_BREAKPOINT tusb_ch32_no_breakpoint
+#endif
+
 #ifndef CFG_TUD_CDC
 #define CFG_TUD_CDC 1
 #endif
