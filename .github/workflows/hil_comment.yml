@@ -1,6 +1,7 @@
 name: HIL Comment
 
-# The sticky HIL report on the PR a HIL run is for. It runs from the default branch, so a fork's PR gets it too:
+# The rig job of a fork's PR and the sticky HIL report on the PR a HIL run is for. Both run from the default branch: on
+# the rig only its code runs, over the firmware the fork's HIL run built, and a fork's PR gets the report too:
 # the PR comes from the run's own metadata and the rig attempt from the jobs API, both, with the freshness check and
 # the post, through agentrc's gh_pr_comment.py at the default branch's pin; every downloaded artifact is data read by
 # the default branch's hil_workflow.py, never executed.
@@ -20,10 +21,16 @@ jobs:
     if: github.event.workflow_run.event == 'pull_request' && github.repository == 'adafruit/Adafruit_TinyUSB_Arduino'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
+    env:
+      FORK: ${{ github.event.workflow_run.head_repository.full_name != github.repository }}
     outputs:
+      fork: ${{ steps.resolve.outputs.fork }}
       number: ${{ steps.resolve.outputs.number }}
+      boards: ${{ steps.plan.outputs.boards }}
+      tested: ${{ steps.plan.outputs.tested }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,11 +52,101 @@ jobs:
         run: |
           num=$(python3 "$G" pr --repo "$GITHUB_REPOSITORY" --head-sha "$HEAD_SHA" \
                   --head-branch "$HEAD_BRANCH" --head-repo "$HEAD_REPO" --prs "$PRS_JSON")
-          echo "number=$num" >> "$GITHUB_OUTPUT"
+          printf 'number=%s\nfork=%s\n' "$num" "$FORK" >> "$GITHUB_OUTPUT"
+
+      - name: Download a fork's selection
+        if: env.FORK == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: hil-selection
+          path: ${{ runner.temp }}/selection
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      # untrusted: only boards of this branch's roster and a plain commit reach the rig job
+      - name: The boards of a fork's selection
+        id: plan
+        if: env.FORK == 'true'
+        run: |
+          python3 "$H"/hil_workflow.py fork-plan --selection "$RUNNER_TEMP/selection" \
+            --run-id "${{ github.event.workflow_run.id }}"
+
+  # hil.yml's hil-run for a fork's PR: this branch's harness, roster and agentrc pin, the fork's firmware alone
+  hil-run-fork:
+    needs: pr_number
+    if: >-
+      needs.pr_number.outputs.fork == 'true' && github.event.workflow_run.conclusion != 'cancelled' &&
+      needs.pr_number.outputs.number != '' && needs.pr_number.outputs.boards != ''
+    runs-on: [self-hosted, Linux, X64, arduino-tinyusb]
+    # above hil_ci.py's 60 min --deadline plus one board's 15 min budget: a started battery restores its board
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    # never cancelled, as hil.yml: a battery killed mid-run leaves its board for recovery
+    concurrency:
+      group: hil-run-fork-${{ needs.pr_number.outputs.number }}
+      cancel-in-progress: false
+    # the attempt that uploaded the artifact: a re-run of failed jobs that does not re-run this job keeps its outputs
+    outputs:
+      attempt: ${{ github.run_attempt }}
+    env:
+      BOARDS: ${{ needs.pr_number.outputs.boards }}
+      TESTED: ${{ needs.pr_number.outputs.tested }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      # beside hil.yml's, kept across runs for recovery (SKILL.md Recovery); named for this run, not the fork's
+      - name: Set the run directory
+        run: echo "HIL_OUT=$(dirname "$GITHUB_WORKSPACE")/hil-state/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
+
+      - name: Clean workspace
+        run: |
+          rm -rf "${{ github.workspace }}"
+          mkdir -p "${{ github.workspace }}"
+
+      # the default branch, never the fork's ref
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch the pinned agentrc
+        run: python3 "$H"/agentrc_pin.py fetch
+
+      - name: Fetch the fork's builds
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: hil-build-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/hil-build
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Battery on the rig
+        run: |
+          python3 "$H"/hil_ci.py run --firmware-only --hosted "$RUNNER_TEMP/hil-build" --head "$TESTED" \
+            --run-id "$RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --out "$HIL_OUT" --deadline 3600 \
+            $(printf -- '-b %s ' $BOARDS) test/hil/ci.json
+
+      - name: Upload the summary, reports and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hil-run-${{ github.run_attempt }}
+          path: |
+            ${{ env.HIL_OUT }}
+            !${{ env.HIL_OUT }}/*/tree
+            !${{ env.HIL_OUT }}/**/images
+            !${{ env.HIL_OUT }}/**/*.md
+          if-no-files-found: ignore
 
   hil-comment:
-    needs: pr_number
-    if: github.event.workflow_run.conclusion != 'cancelled' && needs.pr_number.outputs.number != ''
+    needs: [pr_number, hil-run-fork]
+    # whatever the rig job's outcome, or skipped
+    if: >-
+      ${{ !cancelled() && github.event.workflow_run.conclusion != 'cancelled' &&
+      needs.pr_number.outputs.number != '' }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -65,6 +162,10 @@ jobs:
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      # the run whose rig summary counts: a fork's own run could upload a forged one, so for a fork only this run's
+      RIG_RUN: ${{ needs.pr_number.outputs.fork == 'true' && github.run_id || github.event.workflow_run.id }}
+      FORK: ${{ needs.pr_number.outputs.fork }}
+      FORK_ATTEMPT: ${{ needs.hil-run-fork.outputs.attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,8 +179,12 @@ jobs:
       - name: The attempt the rig job ran in
         id: rig
         run: |
-          attempt=$(python3 "$G" job-attempt --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID" \
-                      --attempt "$RUN_ATTEMPT" --job hil-run)
+          if [ "$FORK" = true ]; then
+            attempt=$FORK_ATTEMPT
+          else
+            attempt=$(python3 "$G" job-attempt --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID" \
+                        --attempt "$RUN_ATTEMPT" --job hil-run)
+          fi
           echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
 
       # each into its own dir outside the checkout
@@ -108,7 +213,7 @@ jobs:
         with:
           name: hil-run-${{ steps.rig.outputs.attempt }}
           path: ${{ runner.temp }}/hil/run
-          run-id: ${{ env.RUN_ID }}
+          run-id: ${{ env.RIG_RUN }}
           github-token: ${{ github.token }}
 
       - name: Render the report
@@ -118,9 +223,18 @@ jobs:
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
           IN=$RUNNER_TEMP/hil
+          mkdir -p "$IN"
+          fork=()
+          if [ "$FORK" = true ]; then
+            fork=(--fork-rig-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+            # without the list the report says so: a failed lookup never costs the hardware result
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > "$IN/changed"; then
+              fork+=(--changed "$IN/changed")
+            fi
+          fi
           python3 "$H"/hil_workflow.py render --selection "$IN/selection" --status "$IN/status" --run "$IN/run" \
             --run-id "$RUN_ID" --rig-attempt "$RIG_ATTEMPT" --pr-head "$HEAD_SHA" --run-url "$RUN_URL" \
-            --conclusion "$CONCLUSION" --out "$RUNNER_TEMP/comment.md"
+            --conclusion "$CONCLUSION" "${fork[@]}" --out "$RUNNER_TEMP/comment.md"
 
       # created or updated under marocchino/sticky-pull-request-comment's hil-report marker, so the comment it
       # posted is kept; stale: a newer push, run or attempt reports instead; unknown: no post, and this job fails

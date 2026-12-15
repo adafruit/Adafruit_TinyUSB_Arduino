@@ -193,8 +193,8 @@ python3 $H/hil_remote.py session close <id>                         # restore th
 
 ## CI
 
-`.github/workflows/hil.yml` runs the battery on every pull request, forks included as in tinyusb, and on a
-`workflow_dispatch` naming roster boards; `hil_comment.yml`, from the default branch, posts the sticky report.
+`.github/workflows/hil.yml` runs the battery on every pull request and on a `workflow_dispatch` naming roster boards;
+`hil_comment.yml`, from the default branch, runs it for a fork's pull request and posts the sticky report.
 
 - `select` takes the PR-scoped selector's boards (Selection) against `HEAD^1`, the merge commit's base, keeping
   `hil.uncovered` and `build.uncovered`; none outside adafruit/Adafruit_TinyUSB_Arduino.
@@ -211,8 +211,11 @@ python3 $H/hil_remote.py session close <id>                         # restore th
   The battery step ends by rendering that report, the same Markdown the PR comment shows, into its own log (the step
   a failed job opens on) and onto the run's summary page, keeping the battery's exit. Every run reads without its
   JSON, those `hil-comment` does not post included.
-- The admission checks consistency, not trust: a pull request's harness and firmware run on the rig as the runner's
-  user; the fork-PR approval setting of the repository is the gate.
+- A fork's pull request skips `hil-run`, whose admission checks consistency, not trust. `hil_comment.yml`'s
+  `hil-run-fork` tests its firmware from a default-branch checkout (`hil_ci.py run --firmware-only`; agentrc's `hil`
+  skill, Fork pull requests) on the boards of its selection that this roster has. The state dir is named for that
+  workflow's run, and a rerun repeats the whole selection. A change to the harness itself is tested from a branch of
+  this repository.
 - `hil-comment` posts only the newest attempt of the PR head's newest run. A board's row shows its build, verdict, each
   test, the restore, the time and the core that built it; uncovered families and paths are listed, never passed. A
   board whose core's bundled copy of library headers differs from the checkout gets a note naming them (Limits).
