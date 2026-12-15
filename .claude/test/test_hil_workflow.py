@@ -257,6 +257,7 @@ class Render(Tmp):
         text = self.render('1', 'success', *fork)
         self.assertIn('Not exercised on the rig, changed by this pull request: `test/hil/ci.json`, '
                       '`.claude/skills/hil-contract/scripts/hil_test.py`.', text)
+        self.assertIn('could not be read', self.render('1', 'success', *fork[:2]))
         self.selection(())
         self.assertIn('The fork\'s selection names no farm board.', self.render('', 'success', *fork))
 

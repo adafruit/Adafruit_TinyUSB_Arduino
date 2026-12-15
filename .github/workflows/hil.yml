@@ -4,9 +4,9 @@ run-name: "${{ github.event.pull_request && format('HIL PR #{0}', github.event.p
 
 # The HIL battery (.claude/skills/hil-contract/SKILL.md, CI) on the ci.lan farm boards a change reaches. A hosted
 # runner per board sets up as adafruit/ci-arduino does (latest arduino-cli, cores and libraries), builds the board's
-# HIL record and packs it with the harness; the rig builds nothing. No job here holds a write token or a secret. A pull
-# request from a fork is only built here: its code never runs on the rig, hil_comment.yml tests its firmware there with
-# the default branch's harness. hil_comment.yml posts the report.
+# HIL record and packs it with the harness; the rig builds nothing. No job here holds a write token or a secret. A
+# fork's pull request is only built here: hil_comment.yml tests its firmware with the default branch's harness, and
+# posts every report.
 on:
   pull_request:
   workflow_dispatch:
@@ -129,8 +129,7 @@ jobs:
           path: ${{ runner.temp }}/hil-status/${{ matrix.board }}.json
           overwrite: true
 
-  # a board without a packed tree, or whose tree admission refuses, is not-run with its reason; a fork's pull request
-  # runs in hil_comment.yml's hil-run-fork instead
+  # a board without a packed tree, or whose tree admission refuses, is not-run with its reason
   hil-run:
     needs: [select, hil-build]
     if: >-

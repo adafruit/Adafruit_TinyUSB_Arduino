@@ -12,7 +12,7 @@ the sticky post, freshness checked.
   hil_workflow.py render --selection DIR --status DIR --run DIR --run-id N --rig-attempt N --pr-head SHA
                          --run-url URL --conclusion C [--fork-rig-url URL --changed FILE] --out FILE
       exit 2 when no usable agentrc is selected. --fork-rig-url: the PR is a fork's, its rig job ran in the run at URL
-      with this branch's harness; --changed lists the PR's files, one per line.
+      with this branch's harness; --changed lists the PR's files, one per line, absent when they are not known.
   hil_workflow.py fork-plan --selection DIR --run-id N
       boards/tested of a fork run's selection to $GITHUB_OUTPUT for the rig job: this roster's boards only, none
       unless the selection is run N's and names a plain commit.
@@ -34,8 +34,6 @@ import agentrc_pin  # noqa: E402
 ROOT = Path(__file__).resolve().parents[4]
 UPSTREAM = 'adafruit/Adafruit_TinyUSB_Arduino'
 ROSTER = 'test/hil/ci.json'
-# what the rig takes from its own checkout: a fork's change to it is not exercised
-HARNESS = ('.claude/skills/hil-contract/', '.claude/skills/build/', 'test/hil/', '.github/workflows/hil')
 STATUS_DIR = re.compile(r'hil-status-([A-Za-z0-9_]+)-([1-9][0-9]*)')   # one build leg's artifact, per attempt
 TITLE = '## Hardware-in-the-loop (HIL) Test Report'
 TESTS = ('cdc_echo', 'hid_inout', 'msc_ramdisk', 'host_device_info')   # hil_test.py's, in report order
@@ -48,6 +46,13 @@ COVERAGE = ('The battery runs `serial_echo`, `hid_generic_inout` and `msc_ramdis
 
 def roster_boards():
     return [b['name'] for b in json.loads((ROOT / ROSTER).read_text())['boards']]
+
+
+def step_output(lines):
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+            f.write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
 
 
 def cmd_select(a):
@@ -77,11 +82,7 @@ def cmd_select(a):
         sel.update(eligible=True, hil=hil, build={'uncovered': build.get('uncovered', [])})
     Path(a.out).write_text(json.dumps(sel, indent=1) + '\n')
     boards = sel['hil']['boards']
-    lines = [f'boards={" ".join(boards)}', f'matrix={json.dumps([{"board": b} for b in boards])}']
-    if os.environ.get('GITHUB_OUTPUT'):
-        with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-            f.write('\n'.join(lines) + '\n')
-    print('\n'.join(lines))
+    step_output([f'boards={" ".join(boards)}', f'matrix={json.dumps([{"board": b} for b in boards])}'])
     print(f'boards: {" ".join(boards) or "none"}' + (f' ({sel["reason"]})' if sel['reason'] else ''), file=sys.stderr)
     return 0
 
@@ -109,11 +110,7 @@ def cmd_fork_plan(a):
     tested = as_str(sel.get('tested')) or ''
     usable = sel.get('eligible') is True and sel.get('runId') == a.run_id and re.fullmatch(r'[0-9a-f]{40}', tested)
     boards = [b for b in roster_boards() if b in listed(hil.get('boards'))] if usable else []
-    lines = f'boards={" ".join(boards)}\ntested={tested if usable else ""}\n'
-    if os.environ.get('GITHUB_OUTPUT'):
-        with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-            f.write(lines)
-    print(lines, end='')
+    step_output([f'boards={" ".join(boards)}', f'tested={tested if usable else ""}'])
     return 0
 
 
@@ -185,11 +182,16 @@ def core_of(status, r):
 
 
 def fork_note(summary, changed):
-    """What a fork's report says of the harness: whose it was, and the PR's changes to it, which did not run."""
+    """What a fork's report says of the harness: whose it was, and the PR's changes to it, which did not run
+    (`changed` None: not known)."""
     harness = short((summary or {}).get('harness'))
     lines = [f'From a fork: its firmware, tested with the default branch\'s harness ({harness}).']
-    own = [f for f in changed if f.startswith(HARNESS)]
-    if own:
+    build = hil_lib().B
+    harness_files = (build.BUILD_SCRIPTS, *build.HIL_CONTROL, '.github/workflows/hil')
+    own = [f for f in changed or () if f.startswith(harness_files)]
+    if changed is None:
+        lines.append('⚠️ Whether this pull request changes that harness could not be read.')
+    elif own:
         more = f' and {len(own) - 5} more' if len(own) > 5 else ''
         lines.append(f'⚠️ Not exercised on the rig, changed by this pull request: {", ".join(map(literal, own[:5]))}'
                      f'{more}.')
@@ -202,7 +204,7 @@ def render(sel, statuses, summary, a):
         f'[run {a.run_id}{attempt}]({a.run_url})'
     lines = [TITLE, '', f'PR head {short(a.pr_head)} · tested merge {short((sel or {}).get("tested"))} · {runs}', '']
     if a.fork_rig_url:
-        lines += fork_note(summary, Path(a.changed).read_text().splitlines())
+        lines += fork_note(summary, Path(a.changed).read_text().splitlines() if a.changed else None)
     if sel is None or sel.get('runId') != str(a.run_id):
         return lines + ['⚠️ The selection of this run is unavailable: no HIL result for this push.']
     hil = sel.get('hil') if isinstance(sel.get('hil'), dict) else {}
@@ -325,7 +327,7 @@ def parse(argv):
     s.add_argument('--rig-attempt', default='')
     s.add_argument('--conclusion', default='')
     s.add_argument('--fork-rig-url', default='')
-    s.add_argument('--changed', default=os.devnull)
+    s.add_argument('--changed')
     return ap.parse_args(argv)
 
 

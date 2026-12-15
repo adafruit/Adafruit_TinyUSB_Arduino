@@ -211,14 +211,11 @@ python3 $H/hil_remote.py session close <id>                         # restore th
   The battery step ends by rendering that report, the same Markdown the PR comment shows, into its own log (the step
   a failed job opens on) and onto the run's summary page, keeping the battery's exit. Every run reads without its
   JSON, those `hil-comment` does not post included.
-- The admission checks consistency, not trust: the packed harness and firmware run on the rig as the runner's user.
-  `hil-run` therefore skips a fork's pull request. Its firmware is tested by `hil_comment.yml`'s `hil-run-fork`, which
-  checks out the default branch and takes from the fork's `hil-build-*` artifacts only the images (`hil_ci.py run
-  --firmware-only`; agentrc's `hil` skill, Fork pull requests), on the boards the fork's selection names that this
-  roster has. Its state dir is named for that workflow's run, its rerun repeats the whole selection, and the report
-  names the harness commit and any HIL file the pull request changes, which did not run: test those from a branch of
-  this repository. A fork can still edit its own `hil.yml` to ask for the runner; the repository's fork-PR approval
-  setting is the only gate on that.
+- A fork's pull request skips `hil-run`, whose admission checks consistency, not trust. `hil_comment.yml`'s
+  `hil-run-fork` tests its firmware from a default-branch checkout (`hil_ci.py run --firmware-only`; agentrc's `hil`
+  skill, Fork pull requests) on the boards of its selection that this roster has. The state dir is named for that
+  workflow's run, and a rerun repeats the whole selection. A change to the harness itself is tested from a branch of
+  this repository.
 - `hil-comment` posts only the newest attempt of the PR head's newest run. A board's row shows its build, verdict, each
   test, the restore, the time and the core that built it; uncovered families and paths are listed, never passed. A
   board whose core's bundled copy of library headers differs from the checkout gets a note naming them (Limits).

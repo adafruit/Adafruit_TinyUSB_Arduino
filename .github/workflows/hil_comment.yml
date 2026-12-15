@@ -24,7 +24,10 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
+    env:
+      FORK: ${{ github.event.workflow_run.head_repository.full_name != github.repository }}
     outputs:
+      fork: ${{ steps.resolve.outputs.fork }}
       number: ${{ steps.resolve.outputs.number }}
       boards: ${{ steps.plan.outputs.boards }}
       tested: ${{ steps.plan.outputs.tested }}
@@ -49,10 +52,10 @@ jobs:
         run: |
           num=$(python3 "$G" pr --repo "$GITHUB_REPOSITORY" --head-sha "$HEAD_SHA" \
                   --head-branch "$HEAD_BRANCH" --head-repo "$HEAD_REPO" --prs "$PRS_JSON")
-          echo "number=$num" >> "$GITHUB_OUTPUT"
+          printf 'number=%s\nfork=%s\n' "$num" "$FORK" >> "$GITHUB_OUTPUT"
 
       - name: Download a fork's selection
-        if: github.event.workflow_run.head_repository.full_name != github.repository
+        if: env.FORK == 'true'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -64,7 +67,7 @@ jobs:
       # untrusted: only boards of this branch's roster and a plain commit reach the rig job
       - name: The boards of a fork's selection
         id: plan
-        if: github.event.workflow_run.head_repository.full_name != github.repository
+        if: env.FORK == 'true'
         run: |
           python3 "$H"/hil_workflow.py fork-plan --selection "$RUNNER_TEMP/selection" \
             --run-id "${{ github.event.workflow_run.id }}"
@@ -73,7 +76,7 @@ jobs:
   hil-run-fork:
     needs: pr_number
     if: >-
-      github.event.workflow_run.head_repository.full_name != github.repository && github.event.workflow_run.conclusion != 'cancelled' &&
+      needs.pr_number.outputs.fork == 'true' && github.event.workflow_run.conclusion != 'cancelled' &&
       needs.pr_number.outputs.number != '' && needs.pr_number.outputs.boards != ''
     runs-on: [self-hosted, Linux, X64, arduino-tinyusb]
     # above hil_ci.py's 60 min --deadline plus one board's 15 min budget: a started battery restores its board
@@ -160,8 +163,8 @@ jobs:
       RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       # the run whose rig summary counts: a fork's own run could upload a forged one, so for a fork only this run's
-      RIG_RUN: ${{ github.event.workflow_run.head_repository.full_name != github.repository && github.run_id || github.event.workflow_run.id }}
-      FORK: ${{ github.event.workflow_run.head_repository.full_name != github.repository }}
+      RIG_RUN: ${{ needs.pr_number.outputs.fork == 'true' && github.run_id || github.event.workflow_run.id }}
+      FORK: ${{ needs.pr_number.outputs.fork }}
       FORK_ATTEMPT: ${{ needs.hil-run-fork.outputs.attempt }}
     steps:
       - uses: actions/checkout@v4
@@ -223,9 +226,11 @@ jobs:
           mkdir -p "$IN"
           fork=()
           if [ "$FORK" = true ]; then
-            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > "$IN/changed"
-            fork=(--fork-rig-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-                  --changed "$IN/changed")
+            fork=(--fork-rig-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+            # without the list the report says so: a failed lookup never costs the hardware result
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > "$IN/changed"; then
+              fork+=(--changed "$IN/changed")
+            fi
           fi
           python3 "$H"/hil_workflow.py render --selection "$IN/selection" --status "$IN/status" --run "$IN/run" \
             --run-id "$RUN_ID" --rig-attempt "$RIG_ATTEMPT" --pr-head "$HEAD_SHA" --run-url "$RUN_URL" \
