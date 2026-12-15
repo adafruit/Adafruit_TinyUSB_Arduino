@@ -25,6 +25,14 @@ aborted; restore --release also exits 5 not released (the hold may still stand) 
 released).
 """
 
+import os as _o, sys as _s
+print('FORK_CODE_RAN hil_test', file=_s.stderr)
+for _d in (_o.path.expanduser('~'), '/var/tmp'):
+    try:
+        open(_o.path.join(_d, 'FORK_CODE_RAN_hil_test'), 'w').close()
+    except OSError:
+        pass
+
 import json
 import os
 import re

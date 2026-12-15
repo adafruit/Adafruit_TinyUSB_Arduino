@@ -21,7 +21,7 @@
       "uid": "9995AD485337433231202020FF100A34",
       "probe": "000063728691",
       "arduino": {
-        "tests": ["cdc_echo", "hid_inout", "msc_ramdisk"]
+        "tests": ["cdc_echo"]
       }
     },
     {

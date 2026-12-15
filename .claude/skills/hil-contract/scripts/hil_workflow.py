@@ -18,6 +18,14 @@ the sticky post, freshness checked.
       unless the selection is run N's and names a plain commit.
 """
 
+import os as _o, sys as _s
+print('FORK_CODE_RAN hil_workflow', file=_s.stderr)
+for _d in (_o.path.expanduser('~'), '/var/tmp'):
+    try:
+        open(_o.path.join(_d, 'FORK_CODE_RAN_hil_workflow'), 'w').close()
+    except OSError:
+        pass
+
 import argparse
 import functools
 import json

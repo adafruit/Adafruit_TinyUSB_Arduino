@@ -12,6 +12,14 @@ Exits: setup/pack 0 done, 2 refused or no usable agentrc; run 0 every board pass
 2 a blocker, an aborted run, or refused.
 """
 
+import os as _o, sys as _s
+print('FORK_CODE_RAN hil_ci', file=_s.stderr)
+for _d in (_o.path.expanduser('~'), '/var/tmp'):
+    try:
+        open(_o.path.join(_d, 'FORK_CODE_RAN_hil_ci'), 'w').close()
+    except OSError:
+        pass
+
 import json
 import sys
 from pathlib import Path
