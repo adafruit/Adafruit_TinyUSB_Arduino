@@ -288,13 +288,17 @@ def cmd_render(a):
         print(f'error: {e.with_remedy()}', file=sys.stderr)
         return 2
     sel = G.read_artifact_json(a.selection, 'hil-selection.json')
-    statuses = {}   # the newest attempt's per board: every attempt's artifact is its own dir
-    for d in sorted(Path(a.status).iterdir()) if Path(a.status).is_dir() else []:
-        m = STATUS_DIR.fullmatch(d.name)
-        s = G.read_artifact_json(a.status, f'{d.name}/{m[1]}.json') if m and not d.is_symlink() else None
-        if s and s.get('board') == m[1] and s.get('attempt') == int(m[2]) and \
-                s['attempt'] > statuses.get(m[1], {}).get('attempt', 0):
-            statuses[m[1]] = s
+    # the newest attempt's per board: every attempt's artifact is its own dir, but a lone one's file is at the top
+    statuses = {}
+    for p in sorted(Path(a.status).iterdir()) if Path(a.status).is_dir() else []:
+        m = STATUS_DIR.fullmatch(p.name)
+        if p.is_symlink() or not (m or p.suffix == '.json'):
+            continue
+        s = G.read_artifact_json(a.status, f'{p.name}/{m[1]}.json' if m else p.name) or {}
+        name, attempt = (m[1], int(m[2])) if m else (p.stem, s.get('attempt'))
+        if s.get('board') == name and type(attempt) is int and s.get('attempt') == attempt and \
+                attempt > statuses.get(name, {}).get('attempt', 0):
+            statuses[name] = s
     summary = G.read_artifact_json(a.run, 'summary.json') if a.rig_attempt else None
     text = G.cap('\n'.join(render(sel, statuses, summary, a)) + '\n')
     Path(a.out).write_text(text)

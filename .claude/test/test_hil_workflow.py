@@ -129,6 +129,7 @@ class CommentWorkflow(unittest.TestCase):
         self.assertNotIn('ref:', job)
         self.assertNotIn('write', job)
         self.assertIn('run-id: ${{ env.RIG_RUN }}', comment)
+        self.assertNotIn('actions/download-artifact@v', comment)   # pinned by commit: the file's header says why
 
 
 class ForkPlan(Tmp):
@@ -331,6 +332,17 @@ class Render(Tmp):
         self.status('raspberry_pi_pico', 2, 'success')
         self.summary([board('raspberry_pi_pico')])
         self.assertIn('| `raspberry_pi_pico` | ✅ |', self.render())
+
+    def test_a_lone_status_artifact_has_its_file_at_the_top(self):
+        self.selection()
+        self.summary([board('raspberry_pi_pico')])
+        for status, cell in (({'board': 'raspberry_pi_pico', 'attempt': 2, 'outcome': 'success'}, '✅'),
+                             ({'board': 'metro_m4_express', 'attempt': 2, 'outcome': 'success'}, '❔'),
+                             ({'board': 'raspberry_pi_pico', 'attempt': '2', 'outcome': 'success'}, '❔'),
+                             ([], '❔')):
+            with self.subTest(status=status):
+                self.write('status/raspberry_pi_pico.json', status)
+                self.assertIn(f'| `raspberry_pi_pico` | {cell} |', self.render())
 
     def test_a_board_whose_rerun_build_failed_says_its_earlier_build_ran(self):
         self.selection()
