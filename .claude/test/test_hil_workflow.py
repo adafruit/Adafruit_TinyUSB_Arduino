@@ -115,6 +115,47 @@ class CommentWorkflow(unittest.TestCase):
         self.assertIn('\n  hil-run:\n', hil)
         self.assertIn('name: hil-run-${{ github.run_attempt }}', hil)
 
+    def test_a_forks_code_never_gets_the_rig(self):
+        """hil.yml's rig job skips a fork's PR; the fork rig job checks out no ref but the default branch, takes the
+        artifacts as data and its report's summary only from its own run."""
+        hil = (ROOT / '.github/workflows/hil.yml').read_text()
+        rig = hil[hil.index('\n  hil-run:\n'):]
+        self.assertIn('github.event.pull_request.head.repo.full_name == github.repository', rig[:rig.index('runs-on:')])
+        self.assertEqual(hil.count('self-hosted'), 1)
+        comment = (ROOT / '.github/workflows/hil_comment.yml').read_text()
+        self.assertEqual(comment.count('self-hosted'), 1)
+        job = comment[comment.index('\n  hil-run-fork:\n'):comment.index('\n  hil-comment:\n')]
+        self.assertIn('hil_ci.py run --firmware-only', job)
+        self.assertNotIn('ref:', job)
+        self.assertNotIn('write', job)
+        self.assertIn('run-id: ${{ env.RIG_RUN }}', comment)
+
+
+class ForkPlan(Tmp):
+    def plan(self, run_id='9', **over):
+        sel = {'eligible': True, 'runId': '9', 'tested': MERGE, 'hil': {'boards': ['raspberry_pi_pico']}, **over}
+        (self.tmp / 'hil-selection.json').write_text(json.dumps(sel))
+        gh_out = self.tmp / 'gh_output'
+        gh_out.unlink(missing_ok=True)
+        with mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(gh_out)}):
+            self.assertEqual(run('fork-plan', '--selection', str(self.tmp), '--run-id', run_id)[0], 0)
+        return gh_out.read_text()
+
+    def test_only_this_rosters_boards_reach_the_rig_job(self):
+        evil = ['raspberry_pi_pico', 'mine; id', '$(id)', 'x\nboards=y', 3, ['raspberry_pi_pico2']]
+        self.assertEqual(self.plan(hil={'boards': evil}), f'boards=raspberry_pi_pico\ntested={MERGE}\n')
+
+    def test_an_unusable_selection_names_none(self):
+        none = 'boards=\ntested=\n'
+        for over in ({'tested': 'b' * 39 + '\n'}, {'tested': '$(id)'}, {'tested': None}, {'runId': '8'},
+                     {'eligible': False}, {'eligible': 'yes'}):
+            with self.subTest(over=over):
+                self.assertEqual(self.plan(**over), none)
+        self.assertEqual(self.plan(hil=[]), f'boards=\ntested={MERGE}\n')
+        (self.tmp / 'hil-selection.json').unlink()
+        with mock.patch.dict(os.environ, {'GITHUB_OUTPUT': ''}):
+            self.assertEqual(run('fork-plan', '--selection', str(self.tmp), '--run-id', '9')[1], none)
+
 
 def board(name, verdict='pass', tests=(('cdc_echo', True),), **over):
     r = {'board': name, 'verdict': verdict, 'detail': '', 'flaky': False, 'retry': '', 'waitedS': 0, 'runS': 75,
@@ -152,12 +193,12 @@ class Render(Tmp):
                    {'board': name, 'attempt': attempt, 'outcome': outcome,
                     'platform': {'id': 'rp2040:rp2040', 'version': '5.4.4'}})
 
-    def render(self, rig_attempt='2', conclusion='success'):
+    def render(self, rig_attempt='2', conclusion='success', *more):
         out = self.tmp / 'comment.md'
         code, _, _ = run('render', '--selection', str(self.tmp / 'selection'), '--status', str(self.tmp / 'status'),
                          '--run', str(self.tmp / 'run'), '--run-id', '9', '--rig-attempt', rig_attempt,
                          '--pr-head', HEAD, '--run-url', 'https://github.com/x/y/actions/runs/9',
-                         '--conclusion', conclusion, '--out', str(out))
+                         '--conclusion', conclusion, '--out', str(out), *more)
         self.assertEqual(code, 0)
         return out.read_text()
 
@@ -198,6 +239,26 @@ class Render(Tmp):
         self.assertEqual(W.core_of(None, {'firmware': {'platform': plat}}),
                          '`adafruit:samd 1.7.17, malformed git provenance`')
         self.assertEqual(W.core_of({'platform': {**plat, 'git': None}}, None), '`adafruit:samd 1.7.17`')
+
+    def test_a_forks_report_names_the_harness_and_what_of_it_did_not_run(self):
+        self.selection(('raspberry_pi_pico', 'my_board'))
+        self.write('run/summary.json', {'kind': 'arduino-hil-ci', 'runId': '9', 'attempt': 1, 'harness': 'c' * 40,
+                                        'boards': [board('raspberry_pi_pico')]})
+        changed = self.tmp / 'changed'
+        changed.write_text('src/a.c\n')
+        fork = ('--fork-rig-url', 'https://github.com/x/y/actions/runs/11', '--changed', str(changed))
+        text = self.render('1', 'success', *fork)
+        self.assertIn('[run 9](https://github.com/x/y/actions/runs/9) · '
+                      '[rig run attempt 1](https://github.com/x/y/actions/runs/11)', text)
+        self.assertIn(f'the default branch\'s harness (`{"c" * 10}`)', text)
+        self.assertIn('- `my_board`: not run, it is not on the default branch\'s roster', text)
+        self.assertNotIn('Not exercised', text)
+        changed.write_text('test/hil/ci.json\n.claude/skills/hil-contract/scripts/hil_test.py\nsrc/a.c\n')
+        text = self.render('1', 'success', *fork)
+        self.assertIn('Not exercised on the rig, changed by this pull request: `test/hil/ci.json`, '
+                      '`.claude/skills/hil-contract/scripts/hil_test.py`.', text)
+        self.selection(())
+        self.assertIn('The fork\'s selection names no farm board.', self.render('', 'success', *fork))
 
     def test_failures_retries_and_waits_are_noted(self):
         self.selection(boards=('metro_m4_express', 'raspberry_pi_pico'))

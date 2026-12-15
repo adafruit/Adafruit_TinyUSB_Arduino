@@ -4,8 +4,9 @@ run-name: "${{ github.event.pull_request && format('HIL PR #{0}', github.event.p
 
 # The HIL battery (.claude/skills/hil-contract/SKILL.md, CI) on the ci.lan farm boards a change reaches. A hosted
 # runner per board sets up as adafruit/ci-arduino does (latest arduino-cli, cores and libraries), builds the board's
-# HIL record and packs it with the harness; the rig builds nothing. Pull requests from forks reach the rig too, as
-# tinyusb's do: no job here holds a write token or a secret. hil_comment.yml posts the report.
+# HIL record and packs it with the harness; the rig builds nothing. No job here holds a write token or a secret. A pull
+# request from a fork is only built here: its code never runs on the rig, hil_comment.yml tests its firmware there with
+# the default branch's harness. hil_comment.yml posts the report.
 on:
   pull_request:
   workflow_dispatch:
@@ -128,10 +129,13 @@ jobs:
           path: ${{ runner.temp }}/hil-status/${{ matrix.board }}.json
           overwrite: true
 
-  # a board without a packed tree, or whose tree admission refuses, is not-run with its reason
+  # a board without a packed tree, or whose tree admission refuses, is not-run with its reason; a fork's pull request
+  # runs in hil_comment.yml's hil-run-fork instead
   hil-run:
     needs: [select, hil-build]
-    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.boards != '' }}
+    if: >-
+      ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.boards != '' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: [self-hosted, Linux, X64, arduino-tinyusb]
     # above hil_ci.py's 60 min --deadline plus one board's 15 min budget: a started battery restores its board
     timeout-minutes: 90
