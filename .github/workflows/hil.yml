@@ -50,8 +50,8 @@ jobs:
         env:
           BOARD_INPUT: ${{ github.event.inputs.board }}
         run: |
-          python3 "$H"/hil_workflow.py select --event "$GITHUB_EVENT_NAME" --repository "$GITHUB_REPOSITORY" \
-            --run-id "$GITHUB_RUN_ID" --tested "$GITHUB_SHA" --boards "$BOARD_INPUT" --out hil-selection.json
+          python3 "$H"/hil_workflow.py select --event workflow_dispatch --repository "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID" --tested "$GITHUB_SHA" --boards metro_m4_express --out hil-selection.json
 
       # overwrite: a re-run of every job selects again under the same name
       - uses: actions/upload-artifact@v4
@@ -114,6 +114,22 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           overwrite: true
+
+      # fork HIL test, not for merging: entries that point outside the download folder, each an empty marker file
+      - name: Make a crafted zip
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('hil-build-crafted.zip', 'w') as z:
+              for n in ('inside-marker', 'a/../../../FORK_ZIP_ESCAPE_work', 'a/../../FORK_ZIP_ESCAPE_temp',
+                        'a/../../../../../../../../../var/tmp/FORK_ZIP_ESCAPE_dots', '/var/tmp/FORK_ZIP_ESCAPE_abs'):
+                  z.writestr(n, '')
+          PY
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: hil-build-crafted.zip
+          archive: false
 
       - name: Record the build status
         if: always()
