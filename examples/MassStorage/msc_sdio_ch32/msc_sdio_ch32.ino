@@ -20,6 +20,11 @@
 // Check out the commit above (or newer)
 // and run git submodule update --init --recursive before restarting the IDE.
 //
+// Use an Adafruit TinyUSB library that includes the TinyUSB 490eb4e update
+// (https://github.com/adafruit/Adafruit_TinyUSB_Arduino/pull/642) or newer.
+// The stack must check the entire READ10/WRITE10 length against the sector
+// count and size before calling the sketch. Older snapshots also report 0.21.0.
+//
 // Insert an already formatted card before resetting the board. The computer
 // owns the filesystem: do not also mount it with FsVolume or open files here.
 // Eject the drive on the computer before removing the card or entering TinyUF2.
@@ -113,8 +118,12 @@ bool msc_ready_cb() {
 
 bool msc_valid_transfer(uint32_t bufsize) {
   if (!msc_ready_cb()) {
+    tud_msc_set_sense(0, SCSI_SENSE_NOT_READY,
+                      SCSI_ASC_MEDIUM_NOT_PRESENT, // Requires Adafruit TinyUSB PR #642.
+                      SCSI_ASCQ_MEDIUM_NOT_PRESENT);
     return false;
   }
+  // This callback sees just one chunk of an already validated command.
   if (bufsize % blockSize != 0) {
     // Invalid field in the command, not a missing medium.
     tud_msc_set_sense(0, SCSI_SENSE_ILLEGAL_REQUEST, 0x24, 0x00);
