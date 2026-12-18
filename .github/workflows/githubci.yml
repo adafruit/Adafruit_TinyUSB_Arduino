@@ -125,3 +125,13 @@ jobs:
           [ "$(readlink "$lib")" = "$GITHUB_WORKSPACE" ] || { echo "::error::$lib is not this checkout"; exit 1; }
         done
         [ "$found" -eq 1 ] || { echo "::error::No bundled TinyUSB found for $CH32_PACKAGE"; exit 1; }
+
+  # the one check the branch ruleset requires: red unless every job in needs succeeded, so a new job joins needs
+  ci-ok:
+    if: always()
+    needs: [pre-commit, build]
+    runs-on: ubuntu-latest
+    steps:
+    - env:
+        RESULTS: ${{ toJSON(needs.*.result) }}
+      run: jq -e '., all(. == "success")' <<<"$RESULTS"
