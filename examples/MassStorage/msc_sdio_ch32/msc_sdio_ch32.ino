@@ -111,8 +111,21 @@ bool msc_ready_cb() {
   return cardReady && !ejected;
 }
 
+bool msc_valid_transfer(uint32_t bufsize) {
+  if (!msc_ready_cb()) {
+    return false;
+  }
+  if (bufsize % blockSize != 0) {
+    // Invalid field in the command, not a missing medium.
+    tud_msc_set_sense(0, SCSI_SENSE_ILLEGAL_REQUEST, 0x24, 0x00);
+    return false;
+  }
+  return true;
+}
+
 int32_t msc_transfer_error() {
-  if (card.error() == CH32SDIO::InvalidArgument) {
+  // CH32SDIO also returns InvalidArgument after controller shutdown.
+  if (card.error() == CH32SDIO::InvalidArgument && card.sectorCount() != 0) {
     // An out-of-range sector is a bad host request. The card is still usable.
     tud_msc_set_sense(0, SCSI_SENSE_ILLEGAL_REQUEST, 0x21, 0x00);
   } else {
@@ -123,10 +136,7 @@ int32_t msc_transfer_error() {
 }
 
 int32_t msc_read_cb(uint32_t lba, void *buffer, uint32_t bufsize) {
-  if (!msc_ready_cb()) {
-    return -1;
-  }
-  if (bufsize % blockSize != 0) {
+  if (!msc_valid_transfer(bufsize)) {
     return -1;
   }
   if (!card.readSectors(lba, (uint8_t *) buffer, bufsize / blockSize)) {
@@ -136,10 +146,7 @@ int32_t msc_read_cb(uint32_t lba, void *buffer, uint32_t bufsize) {
 }
 
 int32_t msc_write_cb(uint32_t lba, uint8_t *buffer, uint32_t bufsize) {
-  if (!msc_ready_cb()) {
-    return -1;
-  }
-  if (bufsize % blockSize != 0) {
+  if (!msc_valid_transfer(bufsize)) {
     return -1;
   }
   if (!card.writeSectors(lba, buffer, bufsize / blockSize)) {
@@ -162,14 +169,14 @@ bool msc_start_stop_cb(uint8_t power_condition, bool start, bool load_eject) {
   if (digitalRead(PIN_SD_DETECT) != LOW) {
     cardReady = false;
   }
-  if (!cardReady) {
-    // Eject succeeds with no medium, but LOAD needs an initialized card.
-    return !start;
+  if (start && !cardReady) {
+    return false;
   }
-  if (!start && !card.syncDevice()) {
+  if (!start && cardReady && !card.syncDevice()) {
     cardReady = false;
     return false;
   }
+  // An eject accepted while card.begin() yields must survive initialization.
   ejected = !start;
   return true;
 }
