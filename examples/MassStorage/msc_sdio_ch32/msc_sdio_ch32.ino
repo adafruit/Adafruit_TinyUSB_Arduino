@@ -4,7 +4,7 @@
  products from Adafruit!
 
  MIT license, check LICENSE for more information
- Copyright (c) 2019 Ha Thach for Adafruit Industries
+ Copyright (c) 2026 Adafruit Industries
  All text above must be included in any redistribution
 *********************************************************************/
 
@@ -23,12 +23,13 @@
 // Insert an already formatted card before resetting the board. The computer
 // owns the filesystem: do not also mount it with FsVolume or open files here.
 // Eject the drive on the computer before removing the card or entering TinyUF2.
-// Reset after reinserting a card or to expose an ejected card again.
+// A host LOAD command or a reset exposes an ejected card again.
+// Reset after physically removing and reinserting the card.
 //
 // Select 100 MHz for the widest card compatibility. At 200 MHz the slowest
 // SDIO initialization clock is 778 kHz, above the SD specification's 400 kHz
-// limit; some cards will fail to initialize. Data transfers use 10 MHz at both
-// CPU speeds. This sketch never formats the card or changes the CPU clock.
+// limit, so some cards will fail to initialize. The core sets the SDIO data
+// clock. This sketch never formats the card or changes the CPU clock.
 
 #include <Adafruit_TinyUSB.h>
 #include <CH32SDIO.h>
@@ -54,7 +55,6 @@ void setup() {
   usb_msc.setReadWriteCallback(msc_read_cb, msc_write_cb, msc_flush_cb);
   usb_msc.setReadyCallback(msc_ready_cb);
   usb_msc.setStartStopCallback(msc_start_stop_cb);
-  usb_msc.setUnitReady(false);
   if (!usb_msc.begin()) {
     return;
   }
@@ -69,20 +69,20 @@ void setup() {
   if (digitalRead(PIN_SD_DETECT) == LOW && card.begin()) {
     usb_msc.setCapacity(card.sectorCount(), blockSize);
     cardReady = true;
-    usb_msc.setUnitReady(true);
   }
 }
 
 void loop() {
   // The community core services TinyUSB in foreground code. No separate USB
   // task or interrupt-side SDIO access is needed in this example.
-  if (Serial && !serialConnected) {
+  bool connected = (bool) Serial;
+  if (connected && !serialConnected) {
     delay(250); // Let the computer finish opening the serial port.
     Serial.print("Adafruit TinyUSB Metro SDIO mass storage\n\r");
     if (digitalRead(PIN_SD_DETECT) != LOW) {
       Serial.print("No card detected. Insert a card and reset.\n\r");
-    } else if (ejected) {
-      Serial.print("Card ejected. Reset to expose it again.\n\r");
+    } else if (cardReady && ejected) {
+      Serial.print("Card ejected. Send a host LOAD command or reset to expose it again.\n\r");
     } else if (cardReady) {
       Serial.print("Card ready. Eject the USB drive before removing it.\n\r");
     } else if (card.error() == CH32SDIO::None) {
@@ -98,7 +98,7 @@ void loop() {
     }
     Serial.print("USB serial echoes received bytes.\n\r");
   }
-  serialConnected = (bool) Serial;
+  serialConnected = connected;
   while (Serial.available()) {
     Serial.write(Serial.read());
   }
@@ -111,6 +111,17 @@ bool msc_ready_cb() {
   return cardReady && !ejected;
 }
 
+int32_t msc_transfer_error() {
+  if (card.error() == CH32SDIO::InvalidArgument) {
+    // An out-of-range sector is a bad host request. The card is still usable.
+    tud_msc_set_sense(0, SCSI_SENSE_ILLEGAL_REQUEST, 0x21, 0x00);
+  } else {
+    // A failed SDIO transfer requires reinitialization.
+    cardReady = false;
+  }
+  return -1;
+}
+
 int32_t msc_read_cb(uint32_t lba, void *buffer, uint32_t bufsize) {
   if (!msc_ready_cb()) {
     return -1;
@@ -119,11 +130,7 @@ int32_t msc_read_cb(uint32_t lba, void *buffer, uint32_t bufsize) {
     return -1;
   }
   if (!card.readSectors(lba, (uint8_t *) buffer, bufsize / blockSize)) {
-    // A failed SDIO transfer needs reinitialization. Keep the drive unavailable
-    // until reset so subsequent operations cannot use an invalid controller.
-    cardReady = false;
-    usb_msc.setUnitReady(false);
-    return -1;
+    return msc_transfer_error();
   }
   return bufsize;
 }
@@ -136,9 +143,7 @@ int32_t msc_write_cb(uint32_t lba, uint8_t *buffer, uint32_t bufsize) {
     return -1;
   }
   if (!card.writeSectors(lba, buffer, bufsize / blockSize)) {
-    cardReady = false;
-    usb_msc.setUnitReady(false);
-    return -1;
+    return msc_transfer_error();
   }
   return bufsize;
 }
@@ -147,24 +152,24 @@ void msc_flush_cb() {
   // No filesystem is mounted on the MCU, so there is no FsVolume cache to clear.
   if (cardReady && !card.syncDevice()) {
     cardReady = false;
-    usb_msc.setUnitReady(false);
   }
 }
 
 bool msc_start_stop_cb(uint8_t power_condition, bool start, bool load_eject) {
-  (void) power_condition;
-  if (!load_eject) {
+  if (power_condition != 0 || !load_eject) {
     return true;
   }
+  if (digitalRead(PIN_SD_DETECT) != LOW) {
+    cardReady = false;
+  }
   if (!cardReady) {
-    return false;
+    // Eject succeeds with no medium, but LOAD needs an initialized card.
+    return !start;
   }
   if (!start && !card.syncDevice()) {
     cardReady = false;
-    usb_msc.setUnitReady(false);
     return false;
   }
   ejected = !start;
-  usb_msc.setUnitReady(!ejected);
   return true;
 }
