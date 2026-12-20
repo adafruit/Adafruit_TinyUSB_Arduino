@@ -44,6 +44,7 @@
   string descriptors, re-enumeration`; `core integration: built-in vs polling cores, the ESP32 exceptions, headers the
   cores bundle`; `concurrency: the TinyUSB task vs the Arduino loop and ISRs, shared buffers`; `style: repo
   conventions and the clang-format scope`.
+- `pr-review` policy for this repo: `REVIEW.md`, read from the PR's base branch.
 
 ## Build and Validate
 
