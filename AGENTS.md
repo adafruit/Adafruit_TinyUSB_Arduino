@@ -5,17 +5,16 @@
 - An Arduino library with no standalone build: sketches compile against this checkout through the build contract.
   CI's library list (`ARDUINO_LIBS`) and board matrix are in `.github/workflows/githubci.yml`, its FQBNs in
   adafruit/ci-arduino's `all_platforms.py`.
-- Code references — wrappers: `src/arduino/` (`Adafruit_USBD_*`, `Adafruit_USBH_Host.*`, class dirs `cdc/`, `hid/`,
-  `msc/`, `midi/`, `video/`, `webusb/`); core API and integration macros: `src/arduino/Adafruit_TinyUSB_API.h`;
-  ports: `src/arduino/ports/<mcu>/`, their configs dispatched by `src/tusb_config.h`; vendored TinyUSB:
-  `src/{class,common,device,host,osal,portable}/`, `src/tusb.{c,h}`, `src/tusb_option.h`; examples:
-  `examples/<class>/<sketch>/`, filtered per CI platform by ci-arduino's `.<platform>.test.only`,
+- Code references — wrappers: `src/arduino/`; core API and integration macros: `src/arduino/Adafruit_TinyUSB_API.h`;
+  ports: `src/arduino/ports/<mcu>/`, their configs dispatched by `src/tusb_config.h` (ESP32's by `src/tusb_option.h`);
+  vendored TinyUSB: `src/{class,common,device,host,osal,portable}/`, `src/tusb.{c,h}`, `src/tusb_option.h`; examples:
+  `examples/<class>/[<group>/]<sketch>/`, filtered per CI platform by ci-arduino's `.<platform>.test.only`,
   `.<platform>.test.skip` and `.skip.txt`.
 
 ## Code Rules
 
-- `.pre-commit-config.yaml` is authoritative: clang-format v15 on the library's own C/C++ (never `examples/` or the
-  vendored TinyUSB paths), codespell with `-w`.
+- `.pre-commit-config.yaml` is authoritative for format and spelling; never reformat `examples/` or the vendored TinyUSB
+  paths.
 - Keep each file's line endings; some are CRLF (`src/tusb_config.h`, several `tusb_config_<mcu>.h`).
 - Vendored TinyUSB is hathach/tinyusb's bytes, except `src/tusb_option.h`'s ESP32 branch (the ESP32 core's own
   TinyUSB headers come first on the include path, `tusb_config_esp32.h:32`). Sync and verify it only with the
@@ -77,5 +76,3 @@
   for Claude Code (`@AGENTS.md`). Edit this file, not `CLAUDE.md`.
 - Skills are in `.claude/skills/<name>/SKILL.md`. Claude Code and Copilot find them there; other agents (e.g. Codex,
   which looks in `.agents/skills/`) read the skill paths listed above.
-- No symlinks anywhere in this repository (e.g. `AGENTS.md` -> `CLAUDE.md`, `.agents` -> `.claude`): the Arduino Library
-  Manager rejects a release that contains one (arduino-lint rule LS005). The `no-symlinks` pre-commit hook checks it.
