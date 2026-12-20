@@ -17,11 +17,8 @@ pr-review reads this file from the PR's base branch, never the PR's own copy.
 - A descriptor or string written into the device's fixed buffers, or a host-requested string index used, without a
   bound.
 - A stack call from a context its port does not support, or made without the guard its port uses.
-- A port that breaks the core-integration split: built-in cores (SAMD, nRF, RP2040 except on mbed, CH32) initialise and
-  service the stack through `TinyUSB_Device_*`; polling cores (`TINYUSB_NEED_POLLING_TASK`: STM32, mbed RP2040) rely on
-  the sketch's `TinyUSBDevice.begin()` and `TinyUSBDevice.task()`; the ESP32 core owns init, task and CDC. Ports may
-  also run the task themselves: nRF from its RTOS task, RP2040 (mbed too) from a soft IRQ under `__usb_mutex`, STM32 and
-  CH32 from their `yield()`.
+- A change to stack initialisation or task servicing in `src/arduino/` that leaves a supported configuration without
+  required initialisation or servicing, or introduces conflicting initialisation or task callers.
 - A declaration a bundling core (RP2040, SAMD) relies on changed without a matching core update.
 - A vendored TinyUSB file edited here rather than synced from upstream, or a sync that drops the one local change,
   `src/tusb_option.h`'s ESP32 branch.
