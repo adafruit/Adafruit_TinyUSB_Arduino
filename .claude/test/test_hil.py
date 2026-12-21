@@ -288,7 +288,7 @@ class Cdc(Base):
 
 
 class CdcDtr(Base):
-    def run_dtr(self, stall_at=None, toggle_cost=0.0, endless_echo=False):
+    def run_dtr(self, stall_at=None, toggle_cost=0.0, endless_echo=False, echo=True):
         import serial
         now, dtr = [0.0], []
 
@@ -311,7 +311,9 @@ class CdcDtr(Base):
 
             def read(self, n):
                 now[0] += 0.001
-                return b'X' if endless_echo and self.timeout else b''
+                if self.timeout:
+                    return b'X' if endless_echo else b''
+                return b'X' if echo else b''
 
             @property
             def dtr(self):
@@ -353,6 +355,12 @@ class CdcDtr(Base):
         ok, detail, dtr, checked = self.run_dtr(endless_echo=True)
         self.assertFalse(ok)
         self.assertIn('echoes still arriving', detail)
+        self.assertFalse(checked)
+
+    def test_no_echo_while_toggling_fails(self):
+        ok, detail, dtr, checked = self.run_dtr(echo=False)
+        self.assertFalse(ok)
+        self.assertEqual(detail, f'/dev/ttyACM9: no echo during {ht.CDC_DTR_TOGGLES} DTR toggles')
         self.assertFalse(checked)
 
 

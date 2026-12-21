@@ -109,20 +109,24 @@ def test_cdc_dtr(dev, nonce, deadline, tracker, run_dir, board=None):
     import serial
     tty = E.node(dev, '*:*/tty/tty*', deadline)
     chunk = (nonce.encode() * 8)[:64]
+    echoed = 0   # echoes may drop around DTR edges, but none at all means the stress never ran
     with serial.Serial(tty, 115200, timeout=0, write_timeout=1) as port:
         for i in range(CDC_DTR_TOGGLES):
             if time.monotonic() > deadline - 10:   # leave cdc_echo its time
                 return False, f'{tty}: {i} of {CDC_DTR_TOGGLES} DTR toggles before the deadline'
             try:
                 port.write(chunk)
-                port.read(4096)
+                echoed += len(port.read(4096))
                 port.dtr = bool(i & 1)
             except (serial.SerialException, OSError) as e:
                 return False, f'{tty}: DTR toggle {i}: {e}'
         port.timeout = 0.3
-        while port.read(4096):   # stale echoes would fail cdc_echo's exact match
+        while got := port.read(4096):   # stale echoes would fail cdc_echo's exact match
+            echoed += len(got)
             if time.monotonic() > deadline - 10:
                 return False, f'{tty}: echoes still arriving after {CDC_DTR_TOGGLES} DTR toggles'
+    if not echoed:
+        return False, f'{tty}: no echo during {CDC_DTR_TOGGLES} DTR toggles'
     ok, detail = test_cdc(dev, nonce, deadline, tracker, run_dir, board)
     return ok, f'{CDC_DTR_TOGGLES} DTR toggles while echoing, then {detail}'
 
