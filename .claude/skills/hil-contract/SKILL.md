@@ -334,8 +334,9 @@ it again, and if it stays `closed: false`, keep the hold and report.
   attached; the firmware's `dcd_init` then resets it without a disconnect the host sees, so the host keeps a dead
   enumeration. The harness clears `SIE_CTRL.PULLUP_EN` through the probe before each flash and console reset so the
   host sees the new image enumerate.
-- **Shared VID:PID:** the library ignores the rp2040 core's board VID/PID (`Adafruit_USBD_Device.cpp`), so every RP2040
-  and RP2350 board enumerates as `239a:cafe`; the harness tells boards apart by serial.
+- **VID:PID:** the library takes the rp2040 core's board VID/PID (`USBD_VID`/`USBD_PID`, `Adafruit_USBD_Device.cpp`),
+  so RP2040 and RP2350 boards enumerate with their own IDs (`239a:cafe` only if the core defines none); the harness
+  still tells boards apart by serial.
 - **Metro M4 ELF:** the SAMD51 ELF's first load segment starts at 0x0 (headers and padding). Flashing the ELF, or GDB
   `load`, would write the bootloader region, so the J-Link flash writes only the HEX's runs, which lie in
   [0x4000, 0x80000). Use GDB on metro_m4_express for symbols and state, never `load`.

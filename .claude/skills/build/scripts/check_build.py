@@ -140,9 +140,9 @@ def classify_source(path):
 
 def vid_pid(build_dir, board=None, roster_entry=None):
     """VID:PID the sketch enumerates with: Adafruit_USBD_Device.cpp's USB_VID/USB_PID as its compile command defines
-    them (compile_commands.json) or, on ESP32, as the variant's pins_arduino.h does (esp32s3: 303a:1001), else its
-    BOARD_VENDORID/BOARD_PRODUCTID, else its own fallback. The rp2040 core passes USBD_VID/USBD_PID, which this
-    library ignores. Other core headers defining USB_VID are not seen."""
+    them (compile_commands.json) or, on ESP32, as the variant's pins_arduino.h does (esp32s3: 303a:1001), else
+    USBD_VID/USBD_PID (the rp2040 core's), else its BOARD_VENDORID/BOARD_PRODUCTID, else its own fallback. Other core
+    headers defining USB_VID are not seen."""
     try:
         commands = json.loads((Path(build_dir) / 'compile_commands.json').read_text())
     except (OSError, ValueError):
@@ -166,14 +166,16 @@ def vid_pid(build_dir, board=None, roster_entry=None):
                 header = Path(m.group(1)) / 'pins_arduino.h'
                 variant += header.read_text(errors='replace') if header.is_file() else ''
     ids = []
-    for name, board_name in (('USB_VID', 'BOARD_VENDORID'), ('USB_PID', 'BOARD_PRODUCTID')):
+    for name, core_name, board_name in (('USB_VID', 'USBD_VID', 'BOARD_VENDORID'),
+                                        ('USB_PID', 'USBD_PID', 'BOARD_PRODUCTID')):
         defined = re.findall(rf'-D{name}=(\S+)', flags) or \
-            re.findall(rf'#define\s+{name}\s+(0x[0-9a-fA-F]+)', variant) or re.findall(rf'-D{board_name}=(\S+)', flags)
+            re.findall(rf'#define\s+{name}\s+(0x[0-9a-fA-F]+)', variant) or re.findall(rf'-D{core_name}=(\S+)', flags) or \
+            re.findall(rf'-D{board_name}=(\S+)', flags)
         fallback = re.search(rf'#define {name} (0x[0-9a-fA-F]+)', source)
         value = defined[-1] if defined else fallback.group(1) if fallback else None
         if value is None:
             return None
-        ids.append(int(value, 0))
+        ids.append(int(value.rstrip('uUlL'), 0))   # C++ integer suffixes, e.g. 0x2e8aU
     return f'{ids[0]:04x}:{ids[1]:04x}'
 
 

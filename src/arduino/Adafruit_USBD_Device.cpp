@@ -39,12 +39,15 @@
  * defined.
  * - For ESP32: Default USB_MANUFACTURER is Espressif (instead of Adafruit),
  * ARDUINO_BOARD as USB_PRODUCT
+ * - For rp2040 (arduino-pico): USBD_VID, USBD_PID are defined
  * - For mbed core: BOARD_VENDORID, BOARD_PRODUCTID, BOARD_MANUFACTURER,
  * BOARD_NAME are defined
  */
 
 #ifndef USB_VID
-#ifdef BOARD_VENDORID
+#ifdef USBD_VID
+#define USB_VID USBD_VID
+#elif defined(BOARD_VENDORID)
 #define USB_VID BOARD_VENDORID
 #else
 #define USB_VID 0x239a
@@ -52,7 +55,9 @@
 #endif
 
 #ifndef USB_PID
-#ifdef BOARD_PRODUCTID
+#ifdef USBD_PID
+#define USB_PID USBD_PID
+#elif defined(BOARD_PRODUCTID)
 #define USB_PID BOARD_PRODUCTID
 #else
 #define USB_PID 0xcafe

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -251,8 +252,9 @@ class VidPid(unittest.TestCase):
                     {'file': '/lib/src/arduino/Adafruit_USBD_Device.cpp', 'arguments': ['g++', *flags]}]))
                 return cb.vid_pid(d)
         self.assertEqual(ids('-DUSB_VID=0x239A', '-DUSB_PID=0x8020'), '239a:8020')      # samd
-        self.assertEqual(ids('-DUSBD_VID=0x2e8a', '-DUSBD_PID=0x000a'), '239a:cafe')    # rp2040: library fallback
+        self.assertEqual(ids('-DUSBD_VID=0x2e8a', '-DUSBD_PID=0x000a'), '2e8a:000a')    # rp2040: the core's USBD_VID/USBD_PID
         self.assertEqual(ids('-DBOARD_VENDORID=0x2341', '-DBOARD_PRODUCTID=0x005e'), '2341:005e')
+        self.assertEqual(ids('-DUSBD_VID=0x2e8aU', '-DUSBD_PID=0x000aul'), '2e8a:000a')  # C++ literal suffixes
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(cb.vid_pid(d))
         with tempfile.TemporaryDirectory() as v:
@@ -272,6 +274,25 @@ class VidPid(unittest.TestCase):
                 self.assertEqual(cb.vid_pid(d), '303a:1001')
             (variant / 'pins_arduino.h').write_text('#define LED_BUILTIN 2\n')
             self.assertEqual(ids('-DARDUINO_ARCH_ESP32', f'-I{variant}'), '239a:cafe')   # esp32p4: fallback
+
+
+@unittest.skipUnless(shutil.which('cc'), 'needs a C preprocessor')
+class VidPidSource(unittest.TestCase):
+    """The real #ifndef USB_VID/USB_PID block of Adafruit_USBD_Device.cpp, run through the preprocessor."""
+
+    def ids(self, *defs):
+        src = (ROOT / 'src/arduino/Adafruit_USBD_Device.cpp').read_text()
+        block = src[src.index('#ifndef USB_VID'):src.index('#ifndef USB_MANUFACTURER')]
+        out = subprocess.run(['cc', '-E', '-P', '-x', 'c', *[f'-D{d}' for d in defs], '-'], input=block + 'USB_VID USB_PID\n',
+                             capture_output=True, text=True, check=True).stdout.split()
+        return tuple(int(v, 16) for v in out[-2:])
+
+    def test_precedence(self):
+        self.assertEqual(self.ids(), (0x239a, 0xcafe))
+        self.assertEqual(self.ids('BOARD_VENDORID=0x2341', 'BOARD_PRODUCTID=0x5e'), (0x2341, 0x5e))
+        self.assertEqual(self.ids('USBD_VID=0x2e8a', 'USBD_PID=0xa', 'BOARD_VENDORID=0x2341', 'BOARD_PRODUCTID=0x5e'),
+                         (0x2e8a, 0xa))
+        self.assertEqual(self.ids('USB_VID=0x239a', 'USB_PID=0x8020', 'USBD_VID=0x2e8a', 'USBD_PID=0xa'), (0x239a, 0x8020))
 
 
 if __name__ == '__main__':
