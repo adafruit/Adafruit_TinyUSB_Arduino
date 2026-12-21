@@ -251,7 +251,7 @@ class VidPid(unittest.TestCase):
                     {'file': '/lib/src/arduino/Adafruit_USBD_Device.cpp', 'arguments': ['g++', *flags]}]))
                 return cb.vid_pid(d)
         self.assertEqual(ids('-DUSB_VID=0x239A', '-DUSB_PID=0x8020'), '239a:8020')      # samd
-        self.assertEqual(ids('-DUSBD_VID=0x2e8a', '-DUSBD_PID=0x000a'), '239a:cafe')    # rp2040: library fallback
+        self.assertEqual(ids('-DUSBD_VID=0x2e8a', '-DUSBD_PID=0x000a'), '2e8a:000a')    # rp2040: the core's USBD_VID/USBD_PID
         self.assertEqual(ids('-DBOARD_VENDORID=0x2341', '-DBOARD_PRODUCTID=0x005e'), '2341:005e')
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(cb.vid_pid(d))
