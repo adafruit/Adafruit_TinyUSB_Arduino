@@ -276,10 +276,6 @@ class VidPid(unittest.TestCase):
             self.assertEqual(ids('-DARDUINO_ARCH_ESP32', f'-I{variant}'), '239a:cafe')   # esp32p4: fallback
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 @unittest.skipUnless(shutil.which('cc'), 'needs a C preprocessor')
 class VidPidSource(unittest.TestCase):
     """The real #ifndef USB_VID/USB_PID block of Adafruit_USBD_Device.cpp, run through the preprocessor."""
@@ -298,3 +294,6 @@ class VidPidSource(unittest.TestCase):
                          (0x2e8a, 0xa))
         self.assertEqual(self.ids('USB_VID=0x239a', 'USB_PID=0x8020', 'USBD_VID=0x2e8a', 'USBD_PID=0xa'), (0x239a, 0x8020))
 
+
+if __name__ == '__main__':
+    unittest.main()
