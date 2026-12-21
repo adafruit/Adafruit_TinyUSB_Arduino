@@ -175,7 +175,7 @@ def vid_pid(build_dir, board=None, roster_entry=None):
         value = defined[-1] if defined else fallback.group(1) if fallback else None
         if value is None:
             return None
-        ids.append(int(value, 0))
+        ids.append(int(value.rstrip('uUlL'), 0))   # C++ integer suffixes, e.g. 0x2e8aU
     return f'{ids[0]:04x}:{ids[1]:04x}'
 
 
