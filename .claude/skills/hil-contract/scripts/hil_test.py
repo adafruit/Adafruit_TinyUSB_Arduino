@@ -42,9 +42,9 @@ sys.path.insert(0, str(ROOT / '.claude' / 'skills' / 'build' / 'scripts'))
 import agentrc_pin  # noqa: E402
 import check_build as BUILD  # noqa: E402
 
-TESTS = {'cdc_echo': 'serial_echo', 'hid_inout': 'hid_generic_inout', 'msc_ramdisk': 'msc_ramdisk',
-         'host_device_info': 'host_device_info'}
-ROLE_TESTS = {'device': ('cdc_echo', 'hid_inout', 'msc_ramdisk'), 'host': ('host_device_info',)}
+TESTS = {'cdc_echo': 'serial_echo', 'cdc_dtr': 'serial_echo', 'hid_inout': 'hid_generic_inout',
+         'msc_ramdisk': 'msc_ramdisk', 'host_device_info': 'host_device_info'}
+ROLE_TESTS = {'device': ('cdc_echo', 'cdc_dtr', 'hid_inout', 'msc_ramdisk'), 'host': ('host_device_info',)}
 RESTORE_TEST = {'device': 'cdc_echo', 'host': 'host_device_info'}   # each runs its role's restoration sketch
 REPORT_SCHEMA = 'adafruit-tinyusb-arduino-hil'
 # hil_remote.py (agentrc arduino_remote.py)
@@ -55,6 +55,7 @@ HIL = '.claude/skills/hil-contract/scripts/hil_test.py'
 MSC_DISK_BYTES = 16 * 512
 MSC_README = b'This is TinyUSB MassStorage device demo for Arduino on RAM disk.'
 HID_REPORT = 64
+CDC_DTR_TOGGLES = 500
 
 
 E = None   # agentrc's arduino_hil, bound to this profile by engine()
@@ -100,6 +101,30 @@ def test_cdc(dev, nonce, deadline, tracker, run_dir, board=None):
             if got != p.upper():
                 return False, f'{tty}: sent {p!r}, got {got!r}'
     return True, f'{tty}: {len(payloads)} payloads echoed upper-cased'
+
+
+def test_cdc_dtr(dev, nonce, deadline, tracker, run_dir, board=None):
+    """DTR toggled while echoes stream, then cdc_echo: the USB task IRQ's tud_task() must not wait on a TinyUSB mutex
+    the sketch's write holds on the same core (hathach/tinyusb#4595)."""
+    import serial
+    tty = E.node(dev, '*:*/tty/tty*', deadline)
+    chunk = (nonce.encode() * 8)[:64]
+    with serial.Serial(tty, 115200, timeout=0, write_timeout=1) as port:
+        for i in range(CDC_DTR_TOGGLES):
+            if time.monotonic() > deadline - 10:   # leave cdc_echo its time
+                return False, f'{tty}: {i} of {CDC_DTR_TOGGLES} DTR toggles before the deadline'
+            try:
+                port.write(chunk)
+                port.read(4096)
+                port.dtr = bool(i & 1)
+            except (serial.SerialException, OSError) as e:
+                return False, f'{tty}: DTR toggle {i}: {e}'
+        port.timeout = 0.3
+        while port.read(4096):   # stale echoes would fail cdc_echo's exact match
+            if time.monotonic() > deadline - 10:
+                return False, f'{tty}: echoes still arriving after {CDC_DTR_TOGGLES} DTR toggles'
+    ok, detail = test_cdc(dev, nonce, deadline, tracker, run_dir, board)
+    return ok, f'{CDC_DTR_TOGGLES} DTR toggles while echoing, then {detail}'
 
 
 def test_hid(dev, nonce, deadline, tracker, run_dir, board=None):
@@ -150,7 +175,7 @@ def fat12_file(img, name83):
     return None
 
 
-TEST_FUNCS = {'cdc_echo': test_cdc, 'hid_inout': test_hid, 'msc_ramdisk': test_msc}
+TEST_FUNCS = {'cdc_echo': test_cdc, 'cdc_dtr': test_cdc_dtr, 'hid_inout': test_hid, 'msc_ramdisk': test_msc}
 
 # examples/Host/Simple/host_device_info: a mounted device's descriptor dump, from its "Device N: ID" line to its
 # iSerialNumber line (index, then the string read back)

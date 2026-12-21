@@ -36,7 +36,7 @@ UPSTREAM = 'adafruit/Adafruit_TinyUSB_Arduino'
 ROSTER = 'test/hil/ci.json'
 STATUS_DIR = re.compile(r'hil-status-([A-Za-z0-9_]+)-([1-9][0-9]*)')   # one build leg's artifact, per attempt
 TITLE = '## Hardware-in-the-loop (HIL) Test Report'
-TESTS = ('cdc_echo', 'hid_inout', 'msc_ramdisk', 'host_device_info')   # hil_test.py's, in report order
+TESTS = ('cdc_echo', 'cdc_dtr', 'hid_inout', 'msc_ramdisk', 'host_device_info')   # hil_test.py's, in report order
 VERDICT = {'pass': '✅ pass', 'fail': '❌ fail', 'blocker': '⛔ blocker', 'not-run': '⚪ not run'}
 COVERAGE = ('The battery runs `serial_echo`, `hid_generic_inout` and `msc_ramdisk` on device boards and '
             '`host_device_info` on host boards; no other example, class or family is tested here.')

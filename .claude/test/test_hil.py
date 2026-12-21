@@ -287,6 +287,75 @@ class Cdc(Base):
         self.assertEqual(seen, [5.0, 3.5, 2.0])   # each write gets the time left, not a fixed bound
 
 
+class CdcDtr(Base):
+    def run_dtr(self, stall_at=None, toggle_cost=0.0, endless_echo=False):
+        import serial
+        now, dtr = [0.0], []
+
+        class Port:
+            def __init__(self, *a, **k):
+                self.write_timeout, self.timeout = k.get('write_timeout'), k.get('timeout')
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def write(self, data):
+                if self.write_timeout is None:
+                    raise AssertionError('an unbounded write blocks past the deadline')
+                if len(dtr) == stall_at:
+                    raise serial.SerialTimeoutException('Write timeout')
+                return len(data)
+
+            def read(self, n):
+                now[0] += 0.001
+                return b'X' if endless_echo and self.timeout else b''
+
+            @property
+            def dtr(self):
+                return dtr[-1] if dtr else True
+
+            @dtr.setter
+            def dtr(self, value):
+                now[0] += toggle_cost
+                dtr.append(value)
+
+        with mock.patch.object(E, 'node', return_value='/dev/ttyACM9'), \
+                mock.patch.object(ht.time, 'monotonic', lambda: now[0]), \
+                mock.patch.object(serial, 'Serial', Port), \
+                mock.patch.object(ht, 'test_cdc', return_value=(True, 'echoed')) as cdc:
+            ok, detail = ht.test_cdc_dtr({}, 'ab', 30.0, None, self.dir, roster('raspberry_pi_pico'))
+        return ok, detail, dtr, cdc.called
+
+    def test_toggles_then_checks_the_echo(self):
+        ok, detail, dtr, checked = self.run_dtr()
+        self.assertTrue(ok, detail)
+        self.assertEqual(len(dtr), ht.CDC_DTR_TOGGLES)
+        self.assertEqual(dtr[:2], [False, True])
+        self.assertTrue(checked)
+        self.assertIn('then echoed', detail)
+
+    def test_a_stalled_write_fails_naming_the_toggle(self):
+        ok, detail, dtr, checked = self.run_dtr(stall_at=5)
+        self.assertFalse(ok)
+        self.assertEqual(detail, '/dev/ttyACM9: DTR toggle 5: Write timeout')
+        self.assertFalse(checked)
+
+    def test_toggles_stop_short_of_the_deadline(self):
+        ok, detail, dtr, checked = self.run_dtr(toggle_cost=0.1)
+        self.assertFalse(ok)
+        self.assertIn(f'of {ht.CDC_DTR_TOGGLES} DTR toggles before the deadline', detail)
+        self.assertFalse(checked)
+
+    def test_a_drain_that_never_quiets_fails_before_the_deadline(self):
+        ok, detail, dtr, checked = self.run_dtr(endless_echo=True)
+        self.assertFalse(ok)
+        self.assertIn('echoes still arriving', detail)
+        self.assertFalse(checked)
+
+
 class Hid(Base):
     def run_hid(self, reply, deadline=5.0):
         written, closed = [], []
