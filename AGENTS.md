@@ -72,7 +72,7 @@
 
   ```json
   {"pr": <num>,
-   "protected": "^(test/hil/[^/]+\\.json|src/(?!arduino/|Adafruit_TinyUSB\\.h$|tusb_config\\.h$).+|\\.claude/skills/update-tinyusb/upstream\\.json)$"}
+   "protected": "^(test/hil/[^/]+\\.json|src/(?!arduino/|Adafruit_TinyUSB\\.h$|tusb_config\\.h$|tusb_os_custom\\.h$).+|\\.claude/skills/update-tinyusb/upstream\\.json)$"}
   ```
 
   `protected` keeps the HIL rosters, the agentrc pin and the vendored TinyUSB out of automated fixes; it neither refutes

@@ -32,6 +32,7 @@
 extern "C" {
 #include "hardware/flash.h"
 #include "hardware/irq.h"
+#include "hardware/sync.h"
 #include "pico/bootrom.h"
 #include "pico/mutex.h"
 #include "pico/time.h"
@@ -78,7 +79,43 @@ static unsigned int USB_TASK_IRQ;
 // have multiple cores updating the TUSB state in parallel
 mutex_t __usb_mutex;
 
+#if CFG_TUSB_OS == OPT_OS_CUSTOM
+// TinyUSB mutexes held on each core (tusb_os_rp2040.h): a core's count changes
+// only on that core, and an IRQ's own changes balance before it returns
+static volatile uint8_t mutex_holders[NUM_CORES];
+static volatile bool task_owed[NUM_CORES]; // usb_task_irq deferred tud_task()
+
+void TinyUSB_Port_MutexEnter(void) {
+  const uint32_t status = save_and_disable_interrupts();
+  mutex_holders[get_core_num()]++;
+  restore_interrupts(status);
+}
+
+void TinyUSB_Port_MutexLeave(void) {
+  const uint core = get_core_num();
+  const uint32_t status = save_and_disable_interrupts();
+  const bool pend = (--mutex_holders[core] == 0) && task_owed[core];
+  if (pend) {
+    task_owed[core] = false;
+  }
+  restore_interrupts(status);
+  if (pend) {
+    irq_set_pending(USB_TASK_IRQ); // this core's own interrupt controller
+  }
+}
+#endif
+
 static void usb_task_irq(void) {
+#if CFG_TUSB_OS == OPT_OS_CUSTOM
+  // the IRQ preempted a TinyUSB mutex holder on this core: tud_task() would
+  // spin on its mutex, so the holder's last unlock pends the IRQ again
+  const uint core = get_core_num();
+  if (mutex_holders[core] > 0) {
+    task_owed[core] = true;
+    return;
+  }
+#endif
+
   // if the mutex is already owned, then we are in user code
   // in this file which will do a tud_task itself, so we'll just do nothing
   // until the next tick; we won't starve
