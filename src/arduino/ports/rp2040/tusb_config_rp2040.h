@@ -67,12 +67,13 @@ extern "C" {
     (!defined(CFG_TUSB_OS) || CFG_TUSB_OS == OPT_OS_PICO)
 #undef CFG_TUSB_OS
 #define CFG_TUSB_OS OPT_OS_CUSTOM
+// tells this OSAL from an application's own OPT_OS_CUSTOM one
+#define TINYUSB_RP2040_OSAL 1
+#ifndef CFG_TUSB_OS_HAS_SCHEDULER
+#define CFG_TUSB_OS_HAS_SCHEDULER 0 // as OPT_OS_PICO
+#endif
 #elif !defined(CFG_TUSB_OS)
 #define CFG_TUSB_OS OPT_OS_PICO
-#endif
-
-#if CFG_TUSB_OS == OPT_OS_CUSTOM && !defined(CFG_TUSB_OS_HAS_SCHEDULER)
-#define CFG_TUSB_OS_HAS_SCHEDULER 0 // as OPT_OS_PICO
 #endif
 
 #ifndef CFG_TUSB_DEBUG

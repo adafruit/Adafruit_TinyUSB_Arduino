@@ -79,7 +79,7 @@ static unsigned int USB_TASK_IRQ;
 // have multiple cores updating the TUSB state in parallel
 mutex_t __usb_mutex;
 
-#if CFG_TUSB_OS == OPT_OS_CUSTOM
+#ifdef TINYUSB_RP2040_OSAL
 // TinyUSB mutexes held on each core (tusb_os_rp2040.h): a core's count changes
 // only on that core, and an IRQ's own changes balance before it returns
 static volatile uint8_t mutex_holders[NUM_CORES];
@@ -106,7 +106,7 @@ void TinyUSB_Port_MutexLeave(void) {
 #endif
 
 static void usb_task_irq(void) {
-#if CFG_TUSB_OS == OPT_OS_CUSTOM
+#ifdef TINYUSB_RP2040_OSAL
   // the IRQ preempted a TinyUSB mutex holder on this core: tud_task() would
   // spin on its mutex, so the holder's last unlock pends the IRQ again
   const uint core = get_core_num();

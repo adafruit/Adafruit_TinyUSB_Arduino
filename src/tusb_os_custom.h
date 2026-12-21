@@ -23,15 +23,12 @@
  */
 
 // OSAL of CFG_TUSB_OS == OPT_OS_CUSTOM, which TinyUSB's osal.h includes by
-// this name
+// this name: the port's own when it chose OPT_OS_CUSTOM, else the
+// application's tusb_os_custom.h further along the include path. No include
+// guard here, which could match the application header's own and blank it
 
-#ifndef TUSB_OS_CUSTOM_H_
-#define TUSB_OS_CUSTOM_H_
-
-#if defined(ARDUINO_ARCH_RP2040)
+#ifdef TINYUSB_RP2040_OSAL
 #include "arduino/ports/rp2040/tusb_os_rp2040.h"
 #else
-#error "OPT_OS_CUSTOM has no OSAL for this port"
-#endif
-
+#include_next "tusb_os_custom.h"
 #endif
