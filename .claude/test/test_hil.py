@@ -288,7 +288,7 @@ class Cdc(Base):
 
 
 class CdcDtr(Base):
-    def run_dtr(self, stall_at=None, toggle_cost=0.0, endless_echo=False, echo=True, drain=b''):
+    def run_dtr(self, stall_at=None, toggle_cost=0.0, endless_echo=False, echo=True, drain=b'', echo_until_dtr=False):
         import serial
         now, dtr, drained = [0.0], [], [drain]
 
@@ -313,7 +313,7 @@ class CdcDtr(Base):
                 now[0] += 0.001
                 if self.timeout:
                     return b'X' if endless_echo else drained.pop() if drained else b''
-                return b'X' if echo else b''
+                return b'X' if echo and not (echo_until_dtr and dtr) else b''
 
             @property
             def dtr(self):
@@ -361,6 +361,11 @@ class CdcDtr(Base):
         ok, detail, dtr, checked = self.run_dtr(echo=False)
         self.assertFalse(ok)
         self.assertEqual(detail, f'/dev/ttyACM9: no echo during {ht.CDC_DTR_TOGGLES} DTR toggles')
+        self.assertFalse(checked)
+
+    def test_an_echo_only_before_the_first_toggle_fails(self):
+        ok, detail, dtr, checked = self.run_dtr(echo_until_dtr=True)
+        self.assertEqual((ok, detail), (False, f'/dev/ttyACM9: no echo during {ht.CDC_DTR_TOGGLES} DTR toggles'))
         self.assertFalse(checked)
 
     def test_echoes_only_after_the_toggles_fail(self):
