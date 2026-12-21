@@ -288,9 +288,9 @@ class Cdc(Base):
 
 
 class CdcDtr(Base):
-    def run_dtr(self, stall_at=None, toggle_cost=0.0, endless_echo=False, echo=True):
+    def run_dtr(self, stall_at=None, toggle_cost=0.0, endless_echo=False, echo=True, drain=b''):
         import serial
-        now, dtr = [0.0], []
+        now, dtr, drained = [0.0], [], [drain]
 
         class Port:
             def __init__(self, *a, **k):
@@ -312,7 +312,7 @@ class CdcDtr(Base):
             def read(self, n):
                 now[0] += 0.001
                 if self.timeout:
-                    return b'X' if endless_echo else b''
+                    return b'X' if endless_echo else drained.pop() if drained else b''
                 return b'X' if echo else b''
 
             @property
@@ -361,6 +361,11 @@ class CdcDtr(Base):
         ok, detail, dtr, checked = self.run_dtr(echo=False)
         self.assertFalse(ok)
         self.assertEqual(detail, f'/dev/ttyACM9: no echo during {ht.CDC_DTR_TOGGLES} DTR toggles')
+        self.assertFalse(checked)
+
+    def test_echoes_only_after_the_toggles_fail(self):
+        ok, detail, dtr, checked = self.run_dtr(echo=False, drain=b'X' * 64)
+        self.assertEqual((ok, detail), (False, f'/dev/ttyACM9: no echo during {ht.CDC_DTR_TOGGLES} DTR toggles'))
         self.assertFalse(checked)
 
 
