@@ -31,7 +31,7 @@ void loop() {
 
   uint8_t buf[64];
   uint32_t count = 0;
-  while (SerialTinyUSB.available()) {
+  while (count < sizeof(buf) && SerialTinyUSB.available()) {
     buf[count++] = (uint8_t) toupper(SerialTinyUSB.read());
   }
 

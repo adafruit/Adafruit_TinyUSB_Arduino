@@ -212,7 +212,7 @@ class Render(Tmp):
         self.assertTrue(text.startswith(W.TITLE))
         self.assertIn('**1** pass', text)
         row = next(ln for ln in text.splitlines() if ln.startswith('| `raspberry_pi_pico`'))
-        self.assertEqual(row, '| `raspberry_pi_pico` | ✅ | ✅ pass | ✅ | ✅ | — | — | ✅ | 1m15s | '
+        self.assertEqual(row, '| `raspberry_pi_pico` | ✅ | ✅ pass | ✅ | — | ✅ | — | — | ✅ | 1m15s | '
                               '`rp2040:rp2040 5.4.5, non-git: id/version only` |')  # the firmware's outranks the status
         self.assertIn('[run 9 attempt 2](https://github.com/x/y/actions/runs/9)', text)
         self.summary([board('raspberry_pi_pico', tests=[('cdc_echo', True), ('hid_inout', True)], firmware=None)])

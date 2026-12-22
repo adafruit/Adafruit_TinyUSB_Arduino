@@ -60,7 +60,19 @@ extern "C" {
 #define CFG_TUSB_MCU OPT_MCU_RP2040
 #endif
 
-#ifndef CFG_TUSB_OS
+// arduino-pico passes -DCFG_TUSB_OS=OPT_OS_PICO. Its device builds without
+// FreeRTOS take the Pico OSAL whose mutexes keep the USB task IRQ from
+// preempting their holder (tusb_os_rp2040.h)
+#if CFG_TUD_ENABLED && !defined(__FREERTOS) && !defined(ARDUINO_ARCH_MBED) &&  \
+    (!defined(CFG_TUSB_OS) || CFG_TUSB_OS == OPT_OS_PICO)
+#undef CFG_TUSB_OS
+#define CFG_TUSB_OS OPT_OS_CUSTOM
+// tells this OSAL from an application's own OPT_OS_CUSTOM one
+#define TINYUSB_RP2040_OSAL 1
+#ifndef CFG_TUSB_OS_HAS_SCHEDULER
+#define CFG_TUSB_OS_HAS_SCHEDULER 0 // as OPT_OS_PICO
+#endif
+#elif !defined(CFG_TUSB_OS)
 #define CFG_TUSB_OS OPT_OS_PICO
 #endif
 
