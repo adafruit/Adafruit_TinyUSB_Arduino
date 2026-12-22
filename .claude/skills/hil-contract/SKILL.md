@@ -308,7 +308,8 @@ absolute path.
    refuses while any receipt of the failed run is not proven ended, `unknown` included: stop and report that receipt.
    Exit 0 restored, 6 restore failed (logged, released): report it; 5 not released: run
    `hil_test.py release -b <board> --under-hold recovery-<id>`, which releases no other hold, and if it refuses or
-   fails, report the hold.
+   fails, report the hold. Exit 5 does not say whether the restore worked: if `restored` is false in the restore's own
+   JSON (its last stdout line), report the failed restore as well, even when that release succeeds.
 
 A host board whose restore flashed and verified yet misses an attached device fails like any restore; nothing in this
 contract power-cycles a device on a host board's port, so report that as the blocker for the human rather than
