@@ -62,6 +62,7 @@ A roster entry:
   lists its own top-level `dev_attached` instead: each device a lowercase `vid_pid` `vvvv:pppp` and an optional
   `serial`, a host board needing at least one with a serial.
 
+ci.lan is shared: tinyusb (`test/hil/tinyusb.json`) and tinyuf2 (`test/hil/ci.json`), among others, have rosters there.
 This contract performs no rig-wide operation (hub power, port cycle, controller rebind).
 
 **Farm check.** There is no launcher of its own: these boards are tinyusb farm boards, so use tinyusb's:
@@ -283,8 +284,9 @@ it restored. Recovery is a separate dispatch naming the board, for:
 - a `session close` that could not release (its hold kept).
 
 The dispatch carries the board and the failed report (or session id). No `usb-kernel-recover` rung is part of this
-contract. A CI run's board is recovered on ci.lan from its state dir: the run dir is `<board>/run-<n>`, the tree to
-run commands in `<board>/tree` (staged, so `--staged manifest.json`). For a CI run's board only, run every command as
+contract. A CI run's board is recovered on ci.lan from its state dir: the tree to run commands in is `<board>/tree`
+(staged, so add `--staged manifest.json` to `restore`), from which the run dir is `../run-<n>`. For a CI run's board
+only, run every command as
 the runner's user, the only one who can recheck that run's receipts and then release this hold; `sudo` drops `PATH` and
 `HIL_OPENOCD_ESP`, so pass them on:
 
@@ -299,17 +301,19 @@ For any other run on ci.lan, run each command in the failed run's attempt dir
 .claude/skills/hil-contract/scripts/hil_test.py ...'`), adding `--staged manifest.json` to `restore`. On a dev PC, run
 them from the checkout. When the failed tree's own harness is the defect, run the restore from a newly staged tree of
 the fixed commit (a `hil_remote.py run` of the board stages one), with `--report` naming the failed run's report by
-absolute path.
+absolute path. Not for a CI run's board, whose runner cannot enter that tree: a CI run of the fixed commit that
+includes the board restores it.
 
 1. `hil_test.py lock status`.
 2. `hil_test.py lock hold <board> --reason recovery-<id>`.
 3. `hil_test.py restore -b <board> --build-record build/hil/<board>.build.json --under-hold recovery-<id> --report
    <run dir>/hil_report.json --release <roster>` (`--report <commission dir>/result.json` for a commission). It
    refuses while any receipt of the failed run is not proven ended, `unknown` included: stop and report that receipt.
-   Exit 0 restored, 6 restore failed (logged, released): report it; 5 not released: run
-   `hil_test.py release -b <board> --under-hold recovery-<id>`, which releases no other hold, and if it refuses or
-   fails, report the hold. Exit 5 does not say whether the restore worked: if `restored` is false in the restore's own
-   JSON (its last stdout line), report the failed restore as well, even when that release succeeds.
+   Exit 0 restored, 6 restore failed (logged, released): report it; 5 (not released) or any other exit: run
+   `hil_test.py release -b <board> --under-hold recovery-<id>`, which refuses unless the board is held under that
+   reason. Its exit 0 or 3 (`held: false`) leaves no live hold under that reason; on any other, report the hold.
+   Unless `restored` is true in the restore's own JSON (its last stdout line), report the failed restore as well, even
+   when that release succeeds.
 
 A host board whose restore flashed and verified yet misses an attached device fails like any restore; nothing in this
 contract power-cycles a device on a host board's port, so report that as the blocker for the human rather than
