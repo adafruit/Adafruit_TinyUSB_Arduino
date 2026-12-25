@@ -114,9 +114,6 @@ extern "C" {
 // Host Configuration
 //--------------------------------------------------------------------
 
-// Size of buffer to hold descriptors and other data used for enumeration
-#define CFG_TUH_ENUMERATION_BUFSIZE 256
-
 // Number of hub devices
 #define CFG_TUH_HUB 1
 
