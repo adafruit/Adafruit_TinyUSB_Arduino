@@ -251,9 +251,17 @@ TU_ATTR_WEAK uint8_t const *tud_descriptor_bos_cb(void) { return desc_bos; }
 // Driver response accordingly to the request and the transfer stage
 // (setup/data/ack) return false to stall control endpoint (e.g unsupported
 // request)
+#ifdef ARDUINO_ARCH_ESP32
+// The ESP32 core defines a strong tud_vendor_control_xfer_cb() that forwards
+// the requests here
+TU_ATTR_WEAK bool
+tinyusb_vendor_control_request_cb(uint8_t rhport, uint8_t stage,
+                                  tusb_control_request_t const *request) {
+#else
 TU_ATTR_WEAK bool
 tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage,
                            tusb_control_request_t const *request) {
+#endif
   if (!_webusb_dev) {
     return false;
   }
@@ -311,11 +319,11 @@ tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage,
     break;
 
   default:
-    // stall unknown request
-    return false;
+    break;
   }
 
-  return true;
+  // stall unknown request
+  return false;
 }
 }
 
