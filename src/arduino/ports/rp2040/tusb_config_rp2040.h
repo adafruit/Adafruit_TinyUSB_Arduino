@@ -75,6 +75,20 @@ extern "C" {
 #define CFG_TUSB_MEM_SECTION
 #define CFG_TUSB_MEM_ALIGN TU_ATTR_ALIGNED(4)
 
+#ifdef ARDUINO_ARCH_MBED
+// The mbed core's pico-sdk 1.3.0 lacks this function, which the RP2040 driver
+// calls
+#include <stdint.h>
+static inline void busy_wait_at_least_cycles(uint32_t minimum_cycles) {
+  __asm volatile(".syntax unified\n"
+                 "1: subs %0, #3\n"
+                 "bcs 1b\n"
+                 : "+l"(minimum_cycles)
+                 :
+                 : "cc", "memory");
+}
+#endif
+
 //--------------------------------------------------------------------
 // Device Configuration
 //--------------------------------------------------------------------
