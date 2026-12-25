@@ -77,8 +77,6 @@ extern "C" {
 // DEVICE CONFIGURATION
 //--------------------------------------------------------------------
 
-#define CFG_TUD_ENDPOINT0_SIZE 64
-
 //------------- CLASS -------------//
 // A failed TinyUSB assert runs ebreak on RISC-V. With no debugger attached that
 // traps and stops the chip, so on CH32 a failed assert just returns, as it does
@@ -124,9 +122,6 @@ extern "C" {
 
 // MSC Buffer size of Device Mass storage
 #define CFG_TUD_MSC_EP_BUFSIZE 512
-
-// HID buffer size Should be sufficient to hold ID (if any) + Data
-#define CFG_TUD_HID_EP_BUFSIZE 64
 
 // MIDI FIFO size of TX and RX
 #define CFG_TUD_MIDI_RX_BUFSIZE 128

@@ -28,6 +28,13 @@
 
 #include "Adafruit_USBD_HID.h"
 
+// This is also the endpoint size: at most 64 at full speed (USB 2.0 5.7.3).
+// ESP32-P4 is exempt, its core sets 512 for its full-speed port too
+#if !TUD_OPT_HIGH_SPEED && CFG_TUD_HID_EP_BUFSIZE > 64 &&                      \
+    !CONFIG_IDF_TARGET_ESP32P4
+#error CFG_TUD_HID_EP_BUFSIZE must be 64 or less at full speed
+#endif
+
 uint8_t const _ascii2keycode[128][2] = {HID_ASCII_TO_KEYCODE};
 static Adafruit_USBD_HID *_hid_instances[CFG_TUD_HID] = {0};
 

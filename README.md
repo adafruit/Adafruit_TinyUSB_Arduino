@@ -18,6 +18,25 @@ Supported device class drivers are:
 - Video (UVC): work in progress
 - WebUSB with vendor specific class
 
+#### HID report and endpoint 0 size
+
+- `CFG_TUD_HID_EP_BUFSIZE`: size of the HID buffers and endpoints, 64 bytes by default (512 on ESP32-P4). It must hold
+  the largest report plus its report ID, if any, and is at most 64 at full speed.
+- `CFG_TUD_ENDPOINT0_SIZE`: `bMaxPacketSize0`, 64 bytes by default. It can also be 8, 16 or 32 at full speed.
+
+Set them as compiler flags, for both C and C++. A `#define` in the sketch has no effect on the library.
+
+- Arduino IDE: put these lines in a `platform.local.txt` beside the core's `platform.txt`:
+
+  ```
+  compiler.c.extra_flags=-DCFG_TUD_HID_EP_BUFSIZE=32
+  compiler.cpp.extra_flags=-DCFG_TUD_HID_EP_BUFSIZE=32
+  ```
+
+- arduino-cli: pass each of those lines with `--build-property`.
+- ESP32 core: a `build_opt.h` in the sketch folder containing only `-DCFG_TUD_HID_EP_BUFSIZE=32` also works.
+- PlatformIO: `build_flags = -DCFG_TUD_HID_EP_BUFSIZE=32` in `platformio.ini`.
+
 ### Host Stack
 
 Host stack is available with either addition of MAX3421E hardware (e.g [Host FeatherWing](https://www.adafruit.com/product/5858)) or  rp2040 core (thanks to [Pico-PIO-USB](https://github.com/sekigon-gonnoc/Pico-PIO-USB)). Supported class driver are:
