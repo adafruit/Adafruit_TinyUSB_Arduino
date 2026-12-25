@@ -38,6 +38,8 @@ public:
   void begin(unsigned long baudrate);
   void begin(unsigned long baudrate, uint16_t config);
 
+  // On RTOS ports this returns once the baud rate change is accepted, before it
+  // is applied, in every task
   bool mount(uint8_t idx);
   void umount(uint8_t idx);
 
