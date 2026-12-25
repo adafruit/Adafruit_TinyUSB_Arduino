@@ -238,11 +238,11 @@ bool tuh_max3421_spi_xfer_api(uint8_t rhport, uint8_t const *tx_buf,
   Adafruit_USBH_Host *host = Adafruit_USBH_Host::_instance;
   SPIClass *spi = host->_spi;
 
-#ifdef ARDUINO_ARCH_SAMD
+#if defined(ARDUINO_ARCH_SAMD) || defined(ARDUINO_ARCH_MBED)
   // SAMD cannot use transfer(tx_buf, rx_buf, len) API since it default to use
   // DMA. However, since this can be invoked within EIC_Handler (ISR) which may
   // have priority higher than DMA ISR. That will cause blocking wait for
-  // dma_busy not working
+  // dma_busy not working. The mbed core does not have that API
   for (size_t count = 0; count < xfer_bytes; count++) {
     uint8_t data = 0x00;
     if (tx_buf) {

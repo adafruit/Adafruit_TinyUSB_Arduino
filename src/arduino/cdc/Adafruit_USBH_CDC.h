@@ -25,6 +25,7 @@
 #ifndef ADAFRUIT_USBH_CDC_H_
 #define ADAFRUIT_USBH_CDC_H_
 
+#include "Arduino.h"
 #include "HardwareSerial.h"
 
 class Adafruit_USBH_CDC : public HardwareSerial {
