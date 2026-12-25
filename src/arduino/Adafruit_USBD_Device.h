@@ -151,6 +151,9 @@ private:
 
   friend uint8_t const *tud_descriptor_device_cb(void);
   friend uint8_t const *tud_descriptor_configuration_cb(uint8_t index);
+  friend uint8_t const *tud_descriptor_device_qualifier_cb(void);
+  friend uint8_t const *
+  tud_descriptor_other_speed_configuration_cb(uint8_t index);
   friend uint16_t const *tud_descriptor_string_cb(uint8_t index,
                                                   uint16_t langid);
 };
