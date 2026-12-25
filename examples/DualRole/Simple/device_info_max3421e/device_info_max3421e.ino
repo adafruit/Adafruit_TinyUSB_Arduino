@@ -119,6 +119,8 @@ void tuh_mount_cb(uint8_t daddr) {
   Serial.printf("Device attached, address = %d\r\n", daddr);
 
   dev_info_t *dev = &dev_info[daddr - 1];
+  // A failed or short transfer must not show an earlier device's info
+  memset(dev, 0, sizeof(*dev));
   dev->mounted = true;
 
   // Get Device Descriptor
@@ -158,17 +160,14 @@ void print_device_descriptor(tuh_xfer_t *xfer) {
   Serial.printf("  idProduct           0x%04x\r\n" , desc->idProduct);
   Serial.printf("  bcdDevice           %04x\r\n"   , desc->bcdDevice);
 
-  // A string not sent, or sent shorter than its bLength, must not show an earlier device's text
-  memset(dev->manufacturer, 0, sizeof(dev->manufacturer));
-  memset(dev->product, 0, sizeof(dev->product));
-  memset(dev->serial, 0, sizeof(dev->serial));
-
   // Get String descriptor using Sync API
   Serial.printf("  iManufacturer       %u     ", desc->iManufacturer);
   if (XFER_RESULT_SUCCESS ==
       tuh_descriptor_get_manufacturer_string_sync(daddr, LANGUAGE_ID, dev->manufacturer, sizeof(dev->manufacturer))) {
     utf16_to_utf8(dev->manufacturer, sizeof(dev->manufacturer));
     Serial.print((char *) dev->manufacturer);
+  } else {
+    dev->manufacturer[0] = 0; // may hold raw UTF-16 from a failed transfer
   }
   Serial.printf("\r\n");
 
@@ -177,6 +176,8 @@ void print_device_descriptor(tuh_xfer_t *xfer) {
       tuh_descriptor_get_product_string_sync(daddr, LANGUAGE_ID, dev->product, sizeof(dev->product))) {
     utf16_to_utf8(dev->product, sizeof(dev->product));
     Serial.print((char *) dev->product);
+  } else {
+    dev->product[0] = 0;
   }
   Serial.printf("\r\n");
 
