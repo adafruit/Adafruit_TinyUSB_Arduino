@@ -153,6 +153,8 @@ python3 $H/hil_remote.py session exec <id> check --bundle B --build-record R [--
 # the clean record session open staged: --bundle bundles/restore --build-record build/hil/<board>.build.json
 python3 $H/hil_remote.py session exec <id> exec [--timeout S] -- <argv>   # a command on the rig, in the tree
 python3 $H/hil_remote.py session close <id>                         # restore the board's sketch, then release
+# an <op>'s options, run here: the session supplies -b, --under-hold, --staged and the roster, so leave those out
+python3 $H/hil_test.py <op> --help
 ```
 
 - `gdb` runs `gdb-multiarch -batch` over `target extended-remote | openocd ... -c "gdb port pipe"`, with the roster's

@@ -40,6 +40,18 @@ class Wrapper(unittest.TestCase):
         # newer argparse quotes each choice
         self.assertIn(', '.join(sorted(hil_test.TESTS)), err.getvalue().replace("'", ''))
 
+    @mock.patch.dict('os.environ', PYTHON_COLORS='0')   # 3.14's argparse colours option names under FORCE_COLOR
+    def test_each_session_ops_local_help_names_what_the_session_supplies(self):
+        remote = agentrc_pin.load('skills/arduino/scripts/arduino_remote.py')
+        # SKILL.md's manual session names these as the ones to leave out
+        self.assertEqual(set(remote.OWN_OPTS), {'-b', '--board', '--under-hold', '--staged'})
+        for op in remote.SESSION_CMDS:
+            with self.subTest(op=op):
+                with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as e:
+                    hil_test.main([op, '--help'])
+                self.assertEqual(e.exception.code, 0)
+                self.assertEqual({*remote.OWN_OPTS, 'roster'} - set(out.getvalue().split()), set())
+
     def test_the_rig_gets_every_contract_file(self):
         for f in hil_test.BUILD.CONTRACT_FILES:
             self.assertTrue((ROOT / f).is_file(), f)
