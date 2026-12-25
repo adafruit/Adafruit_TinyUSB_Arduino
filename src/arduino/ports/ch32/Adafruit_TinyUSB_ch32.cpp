@@ -107,9 +107,11 @@ void tusb_ch32_no_breakpoint(void) {}
 
 void yield(void) {
   tud_task();
+#if CFG_TUD_CDC
   if (tud_cdc_connected()) {
     tud_cdc_write_flush();
   }
+#endif
 }
 }
 
