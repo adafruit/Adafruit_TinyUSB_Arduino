@@ -254,6 +254,14 @@ size_t Adafruit_USBD_CDC::write(const uint8_t *buffer, size_t size) {
     }
   }
 
+#ifdef TINYUSB_RP2040_OSAL
+  // Send a short packet now; if the endpoint is busy, its completion sends the
+  // rest. Not in an IRQ handler: it may have preempted the mutex holder.
+  if (remain < size && __get_current_exception() == 0) {
+    tud_cdc_n_write_flush(_instance);
+  }
+#endif
+
   return size - remain;
 }
 
