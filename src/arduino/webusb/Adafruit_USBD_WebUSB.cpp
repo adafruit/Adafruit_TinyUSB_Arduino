@@ -38,6 +38,9 @@
 //--------------------------------------------------------------------+
 #define BULK_PACKET_SIZE (TUD_OPT_HIGH_SPEED ? 512 : 64)
 
+// How long write() waits on a full FIFO that does not drain
+#define WRITE_TIMEOUT_MS 1000
+
 enum { VENDOR_REQUEST_WEBUSB = 1, VENDOR_REQUEST_MICROSOFT = 2 };
 
 // TODO multiple instances
@@ -124,6 +127,7 @@ TU_VERIFY_STATIC(sizeof(desc_ms_os_20) == MS_OS_20_DESC_LEN, "Incorrect size");
 //--------------------------------------------------------------------+
 Adafruit_USBD_WebUSB::Adafruit_USBD_WebUSB(const void *url) {
   _connected = false;
+  _write_stalled = false;
   _url = (const uint8_t *)url;
   _linestate_cb = NULL;
 }
@@ -219,6 +223,7 @@ size_t Adafruit_USBD_WebUSB::write(uint8_t b) { return this->write(&b, 1); }
 
 size_t Adafruit_USBD_WebUSB::write(const uint8_t *buffer, size_t size) {
   size_t remain = size;
+  uint32_t start_ms = millis();
   while (remain && _connected) {
     size_t wrcount = tud_vendor_write(buffer, remain);
     remain -= wrcount;
@@ -227,6 +232,17 @@ size_t Adafruit_USBD_WebUSB::write(const uint8_t *buffer, size_t size) {
     // Write FIFO is full, run usb background to flush
     if (remain) {
       yield();
+    }
+
+    // The FIFO never drains if the host does not read, or if write() is called
+    // in the USB task (e.g. line state callback) on cores whose yield() cannot
+    // run it. Once timed out, don't wait again until the FIFO accepts data.
+    if (wrcount) {
+      _write_stalled = false;
+      start_ms = millis();
+    } else if (_write_stalled || millis() - start_ms >= WRITE_TIMEOUT_MS) {
+      _write_stalled = true;
+      break;
     }
   }
 

@@ -70,6 +70,7 @@ public:
 
 private:
   bool _connected;
+  bool _write_stalled;
   const uint8_t *_url;
   linestate_callback_t _linestate_cb;
 
