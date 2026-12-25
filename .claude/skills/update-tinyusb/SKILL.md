@@ -47,9 +47,9 @@ python3 $U restore <path> ...
    before it (When the script refuses): upstream's bytes, the ESP32 insertion, `upstream.json` and any hook exclusion
    the vendored bytes need (below). A wrapper, port-config or core change the sync needs, even one the build needs to
    compile, is separate work: report it with its owner rather than add it, since the sync is not ready without it. No
-   pre-commit hook may change vendored bytes: if one does, restore them, narrow that hook's scope (codespell: an exact
-   line in `.codespell/exclude-file.txt` for a genuine upstream typo, `ignore-words.txt` only for a false positive;
-   another hook: its exclude), rerun the hooks, then `verify`.
+   pre-commit hook may change vendored bytes: if codespell does, restore them, narrow its scope (an exact line in
+   `.codespell/exclude-file.txt` for a genuine upstream typo, `ignore-words.txt` only for a false positive), rerun the
+   hooks, then `verify`.
 8. **Validate** the committed sync through AGENTS.md's Build and Validate and then the HIL contract; any later change or
    rebase needs fresh records. HIL's whole outcome counts, each board's restore included. Before calling a failure
    rig-side, run the PR's firmware and base-equivalent firmware, built from the same inputs, on the same boards under
