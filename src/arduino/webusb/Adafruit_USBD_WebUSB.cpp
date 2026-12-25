@@ -273,6 +273,11 @@ tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage,
 
   switch (request->bmRequestType_bit.type) {
   case TUSB_REQ_TYPE_VENDOR:
+    // An OUT data stage would write host data into the descriptors
+    if (request->bmRequestType_bit.direction != TUSB_DIR_IN) {
+      return false;
+    }
+
     switch (request->bRequest) {
     case VENDOR_REQUEST_WEBUSB:
       // match vendor request in BOS descriptor
