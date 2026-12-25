@@ -158,6 +158,11 @@ void print_device_descriptor(tuh_xfer_t *xfer) {
   Serial.printf("  idProduct           0x%04x\r\n" , desc->idProduct);
   Serial.printf("  bcdDevice           %04x\r\n"   , desc->bcdDevice);
 
+  // A string not sent, or sent shorter than its bLength, must not show an earlier device's text
+  memset(dev->manufacturer, 0, sizeof(dev->manufacturer));
+  memset(dev->product, 0, sizeof(dev->product));
+  memset(dev->serial, 0, sizeof(dev->serial));
+
   // Get String descriptor using Sync API
   Serial.printf("  iManufacturer       %u     ", desc->iManufacturer);
   if (XFER_RESULT_SUCCESS ==
