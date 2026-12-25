@@ -39,6 +39,7 @@
 Adafruit_USBH_MSC_BlockDevice::Adafruit_USBH_MSC_BlockDevice() {
   _daddr = _lun = 0;
   _busy = false;
+  _io_ok = false;
   _wr_cb = NULL;
 }
 
@@ -77,19 +78,15 @@ bool Adafruit_USBH_MSC_BlockDevice::wait_for_io(void) {
     }
   }
 
-  return true;
+  return _io_ok;
 }
 
 bool Adafruit_USBH_MSC_BlockDevice::_io_complete_cb(
     uint8_t dev_addr, tuh_msc_complete_data_t const *cb_data) {
-  (void)cb_data;
   if (dev_addr != _daddr) {
     // something wrong occurred, maybe device removed while transferring
     return false;
   }
-
-  // TODO skip csw status: assuming io is successful
-  _busy = false;
 
   switch (cb_data->cbw->command[0]) {
   case SCSI_CMD_WRITE_10:
@@ -99,7 +96,21 @@ bool Adafruit_USBH_MSC_BlockDevice::_io_complete_cb(
     break;
   }
 
+  // after _wr_cb, whose own io on this device sets them too
+  _io_ok = (cb_data->csw->status == MSC_CSW_STATUS_PASSED);
+  _busy = false;
+
   return true;
+}
+
+void Adafruit_USBH_MSC_BlockDevice::_reset_complete_cb(uint8_t dev_addr,
+                                                       bool success) {
+  if (dev_addr != _daddr) {
+    return;
+  }
+
+  _io_ok = success;
+  _busy = false;
 }
 
 static bool _msc_io_complete_cb(uint8_t dev_addr,
@@ -108,6 +119,32 @@ static bool _msc_io_complete_cb(uint8_t dev_addr,
       (Adafruit_USBH_MSC_BlockDevice *)cb_data->user_arg;
   sdfat_dev->_io_complete_cb(dev_addr, cb_data);
   return true;
+}
+
+static void _msc_reset_complete_cb(uint8_t dev_addr, bool success,
+                                   uintptr_t arg) {
+  ((Adafruit_USBH_MSC_BlockDevice *)arg)->_reset_complete_cb(dev_addr, success);
+}
+
+// After a failed transfer TinyUSB refuses every command until a Reset Recovery
+// succeeds. Run it before the next command rather than after the failed one: an
+// unplugged drive is gone by then, and a failed recovery is tried again.
+bool Adafruit_USBH_MSC_BlockDevice::ready_for_io(void) {
+  if (!mounted()) {
+    return false;
+  }
+  if (tuh_msc_ready(_daddr)) {
+    return true;
+  }
+
+  _busy = true;
+  // also refused while another command is in progress
+  if (tuh_msc_reset(_daddr, _msc_reset_complete_cb, (uintptr_t)this)) {
+    return wait_for_io();
+  } else {
+    _busy = false;
+    return false;
+  }
 }
 
 uint32_t Adafruit_USBH_MSC_BlockDevice::sectorCount(void) {
@@ -121,7 +158,7 @@ bool Adafruit_USBH_MSC_BlockDevice::syncDevice(void) {
 
 bool Adafruit_USBH_MSC_BlockDevice::readSectors(uint32_t block, uint8_t *dst,
                                                 size_t ns) {
-  if (!mounted()) {
+  if (!ready_for_io()) {
     return false;
   }
   _busy = true;
@@ -137,7 +174,7 @@ bool Adafruit_USBH_MSC_BlockDevice::readSectors(uint32_t block, uint8_t *dst,
 bool Adafruit_USBH_MSC_BlockDevice::writeSectors(uint32_t block,
                                                  const uint8_t *src,
                                                  size_t ns) {
-  if (!mounted()) {
+  if (!ready_for_io()) {
     return false;
   }
   _busy = true;
