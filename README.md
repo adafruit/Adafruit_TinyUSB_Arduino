@@ -31,6 +31,8 @@ Note: Host stack is still work-in-progress
 
 A device whose configuration descriptor is longer than `CFG_TUH_ENUMERATION_BUFSIZE` (256 bytes by default), e.g. an
 audio + MIDI interface, fails to enumerate. The buffer is static RAM, so raise it only as far as your device needs.
+Do not set it below 256: string descriptors of up to 255 bytes are read into it without a length check, so a smaller
+buffer can overflow.
 
 A `#define` in the sketch has no effect: the stack is compiled separately. Set it as a compiler flag for the C files:
 
