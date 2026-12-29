@@ -79,8 +79,6 @@ extern "C" {
 // Device Configuration
 //--------------------------------------------------------------------
 
-#define CFG_TUD_ENDPOINT0_SIZE 64
-
 #ifndef CFG_TUD_CDC
 #define CFG_TUD_CDC 2
 #endif
@@ -112,9 +110,6 @@ extern "C" {
 
 // MSC Buffer size of Device Mass storage
 #define CFG_TUD_MSC_EP_BUFSIZE 512
-
-// HID buffer size Should be sufficient to hold ID (if any) + Data
-#define CFG_TUD_HID_EP_BUFSIZE 64
 
 // MIDI FIFO size of TX and RX
 #define CFG_TUD_MIDI_RX_BUFSIZE 64

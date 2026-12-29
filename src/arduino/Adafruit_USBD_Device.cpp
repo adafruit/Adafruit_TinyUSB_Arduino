@@ -87,6 +87,14 @@
 #define USB_CONFIG_POWER 100
 #endif
 
+// USB 2.0 5.5.3
+#if CFG_TUD_ENDPOINT0_SIZE != 64 &&                                            \
+    (TUD_OPT_HIGH_SPEED ||                                                     \
+     (CFG_TUD_ENDPOINT0_SIZE != 8 && CFG_TUD_ENDPOINT0_SIZE != 16 &&           \
+      CFG_TUD_ENDPOINT0_SIZE != 32))
+#error CFG_TUD_ENDPOINT0_SIZE must be 64, or 8, 16 or 32 at full speed
+#endif
+
 enum { STRID_LANGUAGE = 0, STRID_MANUFACTURER, STRID_PRODUCT, STRID_SERIAL };
 
 Adafruit_USBD_Device TinyUSBDevice;

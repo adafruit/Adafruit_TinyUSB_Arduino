@@ -45,7 +45,6 @@
 //--------------------------------------------------------------------
 #define CFG_TUD_ENABLED 1
 #define CFG_TUD_MAX_SPEED OPT_MODE_FULL_SPEED // TODO some are highspeed
-#define CFG_TUD_ENDPOINT0_SIZE 64
 
 // Classes
 #define CFG_TUD_CDC 1
@@ -59,7 +58,6 @@
 #define CFG_TUD_CDC_TX_BUFSIZE (TUD_OPT_HIGH_SPEED ? 512 : 64)
 #define CFG_TUD_CDC_EP_BUFSIZE (TUD_OPT_HIGH_SPEED ? 512 : 64)
 #define CFG_TUD_MSC_EP_BUFSIZE 512
-#define CFG_TUD_HID_EP_BUFSIZE 64
 #define CFG_TUD_MIDI_RX_BUFSIZE (TUD_OPT_HIGH_SPEED ? 512 : 128)
 #define CFG_TUD_MIDI_TX_BUFSIZE (TUD_OPT_HIGH_SPEED ? 512 : 128)
 #define CFG_TUD_VENDOR_RX_BUFSIZE (TUD_OPT_HIGH_SPEED ? 512 : 64)
