@@ -394,7 +394,10 @@ static bool stream_release(tu_edpt_stream_t *s) {
 // the TX FIFO's write mutex. usbd/usbh release the endpoint as soon as they refuse a submission, so without it
 // another task could claim the endpoint and overwrite ep_buf before the refused bytes are restored as tx_pending
 // (#4449). Without an RTOS nothing preempts a submission, and the macros compile out.
-#if OSAL_MUTEX_REQUIRED
+// Arduino: compiled out on all ports until hathach/tinyusb#4602 is synced, so the #4449 serialization described here
+// and below does not apply. The RP2040 port runs tud_task() in an IRQ, where this lock deadlocks against the flush it
+// interrupted (hathach/tinyusb#4595).
+#if 0 && OSAL_MUTEX_REQUIRED
 TU_ATTR_ALWAYS_INLINE static inline void stream_tx_lock(tu_edpt_stream_t *s) {
   if (s->ff.mutex_wr != NULL) {
     (void) osal_mutex_lock(s->ff.mutex_wr, OSAL_TIMEOUT_WAIT_FOREVER);
