@@ -1,12 +1,12 @@
 ---
 name: hil-contract
-description: The Adafruit TinyUSB Arduino HIL contract, under agentrc's `hil` rules. Use when running the Arduino HIL battery on rig boards (Raspberry Pi Pico, Pico W, Pico 2, Adafruit Fruit Jam, Metro M4, ESP32-S3 DevKitM, ESP32-P4 Function EV), when a HIL run fails, hangs or reports a board locked, when reading its report, or for a manual session (flash, GDB, console, a command) on a rig board from hw-validator or hw-debugger.
+description: The Adafruit TinyUSB Arduino HIL contract, under agentrc's `hil` rules. Use when running the Arduino HIL battery on rig boards (Raspberry Pi Pico, Pico W, Pico 2, Adafruit Fruit Jam, Metro M4, Metro ESP32-S3, ESP32-P4 Function EV), when a HIL run fails, hangs or reports a board locked, when reading its report, or for a manual session (flash, GDB, console, a command) on a rig board from hw-validator or hw-debugger.
 ---
 
 # HIL contract
 
 Read agentrc's `hil` skill first; this page supplies its contract sections. The mechanics are agentrc's `arduino`
-skill (`arduino_hil.py`, `arduino_remote.py`), shared with Adafruit SPIFlash; the battery, the host step and the roster
+skill (`arduino_hil.py`, `arduino_remote.py`); the battery, the host step and the roster
 checks are this library's (`hil_test.py`). The battery runs by hand (Execution) and in CI on pull requests (CI).
 Scripts, all in `scripts/`:
 
@@ -14,7 +14,9 @@ Scripts, all in `scripts/`:
 - `hil_remote.py`: drives the harness on ci.lan from the dev PC that built the firmware.
 - `hil_ci.py`: CI's setup and packed tree per board on a hosted runner, and the battery over them on the rig (agentrc
   `arduino_ci.py`).
-- `hil_workflow.py`: the CI workflows' selection, build status, and the PR report.
+- `hil_workflow.py`: the CI workflows' selection, build status, and the PR report, rendered through agentrc's `hil`
+  skill's `gh_pr_comment.py`, which `hil_comment.yml` also runs for the PR, the rig attempt and the sticky post,
+  freshness checked.
 - `agentrc_pin.py`: which agentrc both load their shared scripts from: the installed one
   (`${AGENTRC_DIR:-$HOME/.claude}`) on a dev PC, never fetched; in CI the commit `test/hil/agentrc.json` pins; on the
   rig, the copy `hil_remote.py` staged.
@@ -41,19 +43,18 @@ A roster entry:
 
 - `name`: the board's `check_build.py` rig name, which must be its name in agentrc's board registry: its lock name,
   so this harness and tinyusb's exclude each other on a shared board.
-- `uid`: the DUT's USB serial under Arduino firmware (Limits, commissioning); for a host board or a `no_serial`
-  board, the board's tinyusb farm id, unused here.
-- `usb_port`: the sysfs bus port the DUT enumerates at; the DUT must be there. Required for esptool boards.
-- `no_serial`: `true` for firmware with an empty serial string (ESP32 under Arduino, Limits): the harness then tells
-  the DUT by `usb_port` alone, as the serial-less device there.
-- `probe`: the serial of the debug probe wired to the board (esptool: its USB-UART bridge's), its key in agentrc's
-  board registry (`skills/hil/boards.json`), which supplies the flasher. A dev PC's unregistered board carries its own
-  `flasher` instead (the `hil` skill's Flashers: `openocd`, `jlink` or `esptool` here).
-- `debug.openocd`: the openocd config the GDB session uses; with `debug.tool` `openocd-esp32`, exactly
-  `-f board/<chip>-builtin.cfg`, `debug.uid` the chip's USB-Serial/JTAG serial and `debug.usb_port` its bus-port, no
-  `vid_pid`. The harness checks that serial at that port and passes the port as openocd's `adapter usb location`;
-  agentrc's whole-bus lookup refuses while a serial-less 303a:1001 (the S3's Arduino DUT) is on the host. No `debug`:
-  no GDB route.
+- `uid`: the DUT's USB serial under Arduino firmware (Limits, commissioning), at whatever bus port it enumerates; for
+  a host board, the board's tinyusb farm id, unused here. Never a bus port (agentrc's `arduino` skill).
+- `probe`: the serial of the debug probe wired to the board (esptool: its USB-UART bridge's; openocd_esp: the chip's
+  USB-Serial/JTAG or its FTDI JTAG adapter's), its key in agentrc's board registry (`skills/hil/boards.json`), which
+  supplies the flasher. A dev PC's unregistered board carries its own `flasher` instead (the `hil` skill's Flashers:
+  `openocd`, `jlink`, `esptool` or `openocd_esp` here).
+- `debug.openocd`: the openocd config the GDB session uses. A registered board whose registry entry has a `debug`
+  takes it from there and its roster entry keeps none (a differing copy is refused as drift). With `debug.tool`
+  `openocd-esp32`, a config agentrc's `arduino` skill admits (ESP debug route: the chip's USB-Serial/JTAG or an FTDI
+  board cfg) and `debug.uid` its adapter's serial, no `vid_pid`. The harness finds the one device with that serial at
+  launch and passes its bus-port as openocd's `adapter usb location`.
+  No `debug`: no GDB route.
 - `arduino.tests`: the tests the battery runs, all of the board's role (device or host, the build contract's board
   table). The devices wired to a host board's USB port are agentrc's board registry's `dev_attached` (the `hil`
   skill's Board registry), resolved into the entry by `probe`, and a registered board's come only from there: its
@@ -61,8 +62,8 @@ A roster entry:
   lists its own top-level `dev_attached` instead: each device a lowercase `vid_pid` `vvvv:pppp` and an optional
   `serial`, a host board needing at least one with a serial.
 
-ci.lan's boards are also on tinyusb's roster (tinyusb `test/hil/tinyusb.json`) and tinyuf2's. This contract performs
-no rig-wide operation (hub power, port cycle, controller rebind).
+ci.lan is shared: tinyusb (`test/hil/tinyusb.json`) and tinyuf2 (`test/hil/ci.json`), among others, have rosters there.
+This contract performs no rig-wide operation (hub power, port cycle, controller rebind).
 
 **Farm check.** There is no launcher of its own: these boards are tinyusb farm boards, so use tinyusb's:
 `ssh ci.lan 'cd ~/code/tinyusb && python3 test/hil/helper/hil_farm_check.py -b <board>...'` with the roster's board
@@ -108,17 +109,16 @@ The harness admits a record only when:
 - it was built at the checkout's HEAD on a clean tree, or the staged manifest's head on a rig;
 - every image hashes as recorded.
 
-A record carries the image its flasher writes: the ELF for openocd, the HEX for J-Link, and for esptool the ESP
-core's `flash_args` with every image it names (`boot_app0.bin` snapshotted from the core) at its offset. ESP32 rig
-builds compile `test/hil/esp32_ts3usb30.cpp` into each sketch: its `initVariant()` switches the farm's USB mux
-(TS3USB30, GPIO47 high) to this host. The battery and the restore take clean records only. A manual flash or GDB
+A record carries the image its flasher writes: the ELF for openocd, the HEX for J-Link, and for esptool and
+openocd_esp the ESP core's `flash_args` with every image it names (`boot_app0.bin` snapshotted from the core) at its
+offset. The battery and the restore take clean records only. A manual flash or GDB
 session also takes an experimental record (`--experimental`, same HEAD, a dirty tree allowed, its diff saved beside
 it).
 
 ## Execution
 
 Budgets: a flash 120 s, a verify or reset session 60 s, re-enumeration 20 s, a test 30 s, a console capture 120 s,
-a board 900 s. A test
+a board 900 s, plus 175 s per test and restore on an openocd_esp board and 120 s on one with a base image. A test
 starts only when its worst case plus one restore still fits the board budget. Boards run one after another.
 
 **On ci.lan, from the dev PC** (records built first):
@@ -158,17 +158,20 @@ python3 $H/hil_remote.py session close <id>                         # restore th
 - `gdb` runs `gdb-multiarch -batch` over `target extended-remote | openocd ... -c "gdb port pipe"`, with the roster's
   `debug.openocd` pinned to the board's probe. The attach halts the target; it resumes when the gdb connection closes,
   at gdb's exit, not at `detach` (in extended-remote gdb stays connected), so an `--ex` after `detach` still sees it
-  halted: check the firmware after the session. The session's end runs `resume` (on the RP2040 after polling both
-  cores, or core1 stays halted). Breakpoints are hardware ones, and there is no flash `load`: reflash with `flash`. The
-  ESP32-P4 goes through `openocd-esp32` on its USB-Serial/JTAG, built by agentrc's `hil_openocd_esp` checks, with
-  `ESP_FLASH_SIZE 0` so the attach does not reset a memory-protected app; the ESP32-S3 has no GDB route (Limits).
-- `console` captures the board's console for `--seconds` into `console.log` (its tail in the JSON), with
-  `console.times` holding one JSON line per chunk (`t`, its capture time after the open, not the wire time) and the
-  reset's mark: the CMSIS-DAP probe's VCOM (the target's UART0), or an esptool board's USB-UART bridge (UART0: the ESP
-  boot log). `--reset` resets with the console open: through the probe, or on an esptool board esptool's hard reset
-  on the open bridge's RTS/DTR lines (EN low 100 ms), so the ROM banner is kept. A serial error ends the capture
-  with what was read and fails the command. Never run it while a flash holds the bridge: one session command at a time
-  sees to that.
+  halted: check the firmware after the session. The session's end runs `resume` (on the RP2040 and RP2350
+  after polling both cores, or core1 stays halted). Breakpoints are hardware ones, and there is no flash `load`:
+  reflash with `flash`. The
+  ESP boards go through `openocd-esp32` (the P4 on its USB-Serial/JTAG, the Metro ESP32-S3 on its FTDI JTAG adapter),
+  built by agentrc's `hil_openocd_esp` checks, with `ESP_FLASH_SIZE 0` so the attach does not reset a memory-protected
+  app.
+- `console` captures the board's console for `--seconds` into `console.log` (its tail in the JSON), with `console.times`
+  holding one JSON line per chunk (`t`, its capture time after the open, not the wire time) and the reset's mark: the
+  CMSIS-DAP probe's VCOM (the target's UART0), or an esptool board's USB-UART bridge (UART0: the ESP boot log); an
+  openocd_esp or J-Link board (`metro_m4_express`) has none. `--reset` resets with the console open: through the
+  probe, or on an esptool board esptool's hard reset on the open bridge's RTS/DTR lines (EN low 100 ms), so the ROM
+  banner is kept. A serial error
+  ends the capture with what was read and fails the command. Never run it while a flash holds the bridge: one session
+  command at a time sees to that.
 - `check` runs a device test (`--test`, default `cdc_echo`) against the firmware as it runs, without flashing: the one
   DUT enumerated with the record's VID:PID for that test's sketch. Use it after a GDB session or a reset; it shows the
   function works, not which image is flashed nor every core's state (a halted RP2040 core1 leaves Arduino's
@@ -192,8 +195,8 @@ python3 $H/hil_remote.py session close <id>                         # restore th
 
 ## CI
 
-`.github/workflows/hil.yml` runs the battery on every pull request, forks included as in tinyusb, and on a
-`workflow_dispatch` naming roster boards; `hil_comment.yml`, from the default branch, posts the sticky report.
+`.github/workflows/hil.yml` runs the battery on every pull request and on a `workflow_dispatch` naming roster boards;
+`hil_comment.yml`, from the default branch, runs it for a fork's pull request and posts the sticky report.
 
 - `select` takes the PR-scoped selector's boards (Selection) against `HEAD^1`, the merge commit's base, keeping
   `hil.uncovered` and `build.uncovered`; none outside adafruit/Adafruit_TinyUSB_Arduino.
@@ -203,15 +206,19 @@ python3 $H/hil_remote.py session close <id>                         # restore th
   harness (`hil_ci.py pack`, the tree `hil_remote.py` would stage), and uploads its outcome and versions.
 - `hil-run` on ci.lan's `arduino-tinyusb` runner admits each board's packed tree (this run, head and board; every file
   pinned by its manifest; this checkout's roster) and runs the battery in it, one board at a time: a locked board is
-  admitted again every 30 s up to 600 s, a fail is retried once (a passing retry is flaky), and no attempt starts past
-  the 60 min deadline. Its state dir, `_work/Adafruit_TinyUSB_Arduino/hil-state/<run id>-<attempt>/` on ci.lan, keeps
+  admitted again once its lock reads free, up to 600 s, a fail is retried once (a passing retry is flaky), and
+  no attempt starts past the 60 min deadline. Its state dir,
+  `_work/Adafruit_TinyUSB_Arduino/hil-state/<run id>-<attempt>/` on ci.lan, keeps
   each board's tree (`<board>/tree`, the attempt dir Recovery runs in) and every attempt's report and log
   (`<board>/run-<n>`); `summary.json` there is what the report shows.
   The battery step ends by rendering that report, the same Markdown the PR comment shows, into its own log (the step
   a failed job opens on) and onto the run's summary page, keeping the battery's exit. Every run reads without its
   JSON, those `hil-comment` does not post included.
-- The admission checks consistency, not trust: a pull request's harness and firmware run on the rig as the runner's
-  user; the fork-PR approval setting of the repository is the gate.
+- A fork's pull request skips `hil-run`, whose admission checks consistency, not trust. `hil_comment.yml`'s
+  `hil-run-fork` tests its firmware from a default-branch checkout (`hil_ci.py run --firmware-only`; agentrc's `hil`
+  skill, Fork pull requests) on the boards of its selection that this roster has. The state dir is named for that
+  workflow's run, and a rerun repeats the whole selection. A change to the harness itself is tested from a branch of
+  this repository.
 - `hil-comment` posts only the newest attempt of the PR head's newest run. A board's row shows its build, verdict, each
   test, the restore, the time and the core that built it; uncovered families and paths are listed, never passed. A
   board whose core's bundled copy of library headers differs from the checkout gets a note naming them (Limits).
@@ -277,20 +284,36 @@ it restored. Recovery is a separate dispatch naming the board, for:
 - a `session close` that could not release (its hold kept).
 
 The dispatch carries the board and the failed report (or session id). No `usb-kernel-recover` rung is part of this
-contract. A CI run's board is recovered on ci.lan from its state dir: the run dir is `<board>/run-<n>`, the tree to
-run commands in `<board>/tree` (staged, so `--staged manifest.json`). On ci.lan, run each command in the failed run's
-attempt dir (`ssh ci.lan 'cd ~/hil-remote/adafruit-tinyusb-arduino/<id> && python3
+contract. A CI run's board is recovered on ci.lan from its state dir: the tree to run commands in is `<board>/tree`
+(staged, so add `--staged manifest.json` to `restore`), from which the run dir is `../run-<n>`. For a CI run's board
+only, run every command as
+the runner's user, the only one who can recheck that run's receipts and then release this hold; `sudo` drops `PATH` and
+`HIL_OPENOCD_ESP`, so pass them on:
+
+```bash
+ssh ci.lan 'sudo -u ghrunner-arduino-tinyusb env -C /opt/actions-runner/arduino-tinyusb/<state dir>/<board>/tree \
+  PATH="$PATH" HIL_OPENOCD_ESP="$HIL_OPENOCD_ESP" \
+  python3 .claude/skills/hil-contract/scripts/hil_test.py ...'
+```
+
+For any other run on ci.lan, run each command in the failed run's attempt dir
+(`ssh ci.lan 'cd ~/hil-remote/adafruit-tinyusb-arduino/<id> && python3
 .claude/skills/hil-contract/scripts/hil_test.py ...'`), adding `--staged manifest.json` to `restore`. On a dev PC, run
 them from the checkout. When the failed tree's own harness is the defect, run the restore from a newly staged tree of
 the fixed commit (a `hil_remote.py run` of the board stages one), with `--report` naming the failed run's report by
-absolute path.
+absolute path. Not for a CI run's board, whose runner cannot enter that tree: a CI run of the fixed commit that
+includes the board restores it.
 
 1. `hil_test.py lock status`.
 2. `hil_test.py lock hold <board> --reason recovery-<id>`.
 3. `hil_test.py restore -b <board> --build-record build/hil/<board>.build.json --under-hold recovery-<id> --report
    <run dir>/hil_report.json --release <roster>` (`--report <commission dir>/result.json` for a commission). It
    refuses while any receipt of the failed run is not proven ended, `unknown` included: stop and report that receipt.
-   Exit 0 restored, 6 restore failed (logged, released): report it; 5 not released: keep the hold and report.
+   Exit 0 restored, 6 restore failed (logged, released): report it; 5 (not released) or any other exit: run
+   `hil_test.py release -b <board> --under-hold recovery-<id>`, which refuses unless the board is held under that
+   reason. Its exit 0 or 3 (`held: false`) leaves no live hold under that reason; on any other, report the hold.
+   Unless `restored` is true in the restore's own JSON (its last stdout line), report the failed restore as well, even
+   when that release succeeds.
 
 A host board whose restore flashed and verified yet misses an attached device fails like any restore; nothing in this
 contract power-cycles a device on a host board's port, so report that as the blocker for the human rather than
@@ -313,28 +336,22 @@ it again, and if it stays `closed: false`, keep the hold and report.
   reached the device (usbmon, 2026-11-02). The open is not bounded by the test deadline; allow for it in any host-side
   timing claim.
 - **Commissioning.** `hil_test.py commission -b <board> ROSTER` finds the DUT's serial under Arduino firmware
-  (exactly one device re-enumerating across a flash and a probe reset, at the roster's `usb_port` when it has one), or
-  for a `no_serial` board its port, then checks the restoration sketch with `cdc_echo`. It runs
-  from a checkout on the board's host and is not staged by `hil_remote.py`; host boards have nothing to commission.
-  The ci.lan boards' uids come from tinyusb's roster; the battery confirmed the Pico's and the Fruit Jam's.
-- **ESP32 identity:** under Arduino the ESP32-S3 and ESP32-P4 enumerate with an empty serial string (the library's ESP32
-  `TinyUSB_Port_GetSerialNumber` returns none), so the roster marks each `no_serial` and pins it by `usb_port` (S3
-  11-1.3, P4 11-1.1 on ci.lan):
-  the DUT candidate is the device there with no cached sysfs `serial`, since while esptool runs the S3's ROM
-  USB-Serial/JTAG appears at the same port as `303a:1001` with its MAC as serial; a failed serial read would also leave
-  none, so the test run on the candidate is the evidence. The S3 enumerates as `303a:1001`, its core variant's
-  `USB_VID`/`USB_PID`; the P4 as `239a:cafe`.
-- **ESP32-S3 GDB:** its OTG controller takes the PHY its USB-Serial/JTAG uses, and the farm wires no pad JTAG: no GDB
-  under Arduino. The P4's USB-Serial/JTAG has its own port (60:55:F9:F9:87:15 at 11-1.2), so its GDB works.
+  (exactly one device re-enumerating across a flash and a probe reset), exiting 0 only when it matches the roster's,
+  then checks the restoration sketch with `cdc_echo`. It is
+  for a dev PC's board; on the farm a passing battery confirms the uid, since it finds a DUT only by that serial. Host
+  boards have nothing to commission.
+- **ESP32 identity:** the library's ESP32 `TinyUSB_Port_GetSerialNumber` reports the chip's factory MAC (the EUI-64
+  on 802.15.4 chips), so ESP boards are named by serial like the rest. The roster's ESP uids are the MACs.
+  The Metro S3 enumerates as `239a:8145`, its core variant's `USB_VID`/`USB_PID`; the P4 as `239a:cafe`.
+- **ESP flashing:** both ESP boards flash through agentrc's `openocd_esp` provider: the P4 through its
+  USB-Serial/JTAG (30:ED:A0:E0:C9:02, on a PHY of its own), the Metro S3 through an ESP-Prog's FTDI JTAG
+  (86666369) on its pads. Neither has a console route.
+- **ESP GDB:** the Metro S3 debugs over its FTDI JTAG adapter, independent of the sketch's USB; the P4's
+  USB-Serial/JTAG has a PHY of its own. Both run under any image.
 - **RP2040/RP2350:** a probe reset resets only the cores (RP2040 datasheet 2.4.2.9) and leaves the USB controller
   attached; the firmware's `dcd_init` then resets it without a disconnect the host sees, so the host keeps a dead
   enumeration. The harness clears `SIE_CTRL.PULLUP_EN` through the probe before each flash and console reset so the
   host sees the new image enumerate.
-- **Shared hub 11-1 on ci.lan:** the S3 (11-1.3) and the P4's OTG (11-1.1) and USB-Serial/JTAG (11-1.2) share a hub
-  whose port events Linux handles one port at a time. Each esptool connect to the P4 brings its ROM download device
-  up at full speed on 11-1.1, where it never enumerates; such a failing enumeration once held the hub for 32 s and a
-  concurrent S3 restore missed its 20 s window (its retried `session close` passed). Run S3 and P4 sessions one after
-  the other.
 - **Shared VID:PID:** the library ignores the rp2040 core's board VID/PID (`Adafruit_USBD_Device.cpp`), so every RP2040
   and RP2350 board enumerates as `239a:cafe`; the harness tells boards apart by serial.
 - **Metro M4 ELF:** the SAMD51 ELF's first load segment starts at 0x0 (headers and padding). Flashing the ELF, or GDB
@@ -350,6 +367,5 @@ it again, and if it stays `closed: false`, keep the hold and report.
     flash stub. A retry passed; reflash before judging the firmware after a failed flash.
   - On the RP2040, and on the RP2350 (Fruit Jam, 1 of 3), a GDB `continue` prints openocd SMP resume errors (core1
     sits in the bootrom). The breakpoint is still reached.
-- **Missing documentation:** the Fruit Jam, Metro M4 and the farm's USB mux fixture are not in the reference library.
-  The rig facts above rest on the RP2040, RP2350 and SAMD51 datasheets, the TS3USB30 datasheet (S high selects D2),
-  tinyusb's ESP32 board files (GPIO47) and observed behaviour.
+- **Missing documentation:** the Fruit Jam and Metro M4 are not in the reference library. The rig facts above rest on
+  the RP2040, RP2350 and SAMD51 datasheets and observed behaviour.

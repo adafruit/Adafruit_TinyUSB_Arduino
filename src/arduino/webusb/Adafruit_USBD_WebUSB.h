@@ -36,6 +36,13 @@
     char url[3 + sizeof(_url)];                                                \
   } const _name = {3 + sizeof(_url) - 1, 3, _scheme, _url}
 
+#ifdef ARDUINO_ARCH_ESP32
+// C linkage for the friend declaration below, no core header declares it
+extern "C" bool
+tinyusb_vendor_control_request_cb(uint8_t rhport, uint8_t stage,
+                                  tusb_control_request_t const *request);
+#endif
+
 class Adafruit_USBD_WebUSB : public Stream, public Adafruit_USBD_Interface {
 public:
   typedef void (*linestate_callback_t)(bool connected);
@@ -74,6 +81,11 @@ private:
   linestate_callback_t _linestate_cb;
 
   // Make all tinyusb callback friend to access private data
+#ifdef ARDUINO_ARCH_ESP32
+  friend bool
+  tinyusb_vendor_control_request_cb(uint8_t rhport, uint8_t stage,
+                                    tusb_control_request_t const *request);
+#endif
   friend bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage,
                                          tusb_control_request_t const *request);
 };

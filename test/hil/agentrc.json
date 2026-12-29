@@ -1,4 +1,11 @@
 {
   "url": "https://github.com/hathach/agentrc.git",
-  "commit": "3304c248e86d4c925a3649c547987982b2801b52"
+  "commit": "af8882132be779a5f0142ee15a68438c1fa65fe8",
+  "cache_namespace": "adafruit-tinyusb-arduino",
+  "profile_api": 1,
+  "features": [],
+  "extra_engines": [
+    "skills/arduino/scripts/arduino_ci.py",
+    "skills/hil/scripts/gh_pr_comment.py"
+  ]
 }

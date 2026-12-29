@@ -5,7 +5,8 @@ the rig runner's battery over them (agentrc arduino_ci.py, its docstring the ful
   hil_ci.py setup --board B --ci DIR [--versions FILE]          (hosted) ci-arduino's setup for B's CI platform
   hil_ci.py pack --board B --record FILE --out DIR --run-id N --attempt N    (hosted) B's packed tree
   hil_ci.py run --hosted DIR --head SHA --run-id N --attempt N --out STATE/<run>-<attempt> [-b B]...
-                [--lock-wait S] [--deadline S] ROSTER                        (rig) the battery, summary.json
+                [--lock-wait S] [--deadline S] [--firmware-only] ROSTER      (rig) the battery, summary.json;
+                --firmware-only: a fork's builds, only their images used
 
 Exits: setup/pack 0 done, 2 refused or no usable agentrc; run 0 every board passed, 1 a board failed or did not run,
 2 a blocker, an aborted run, or refused.

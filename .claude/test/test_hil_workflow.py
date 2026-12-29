@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""hil_workflow.py, the HIL workflows' glue: selection, build status, the PR and rig attempt of a run, the report
-rendered from untrusted artifacts, and the freshness check. `gh` and check_build.py are stubbed: stubs prove the
-plumbing only; the workflows are verified by a real CI run."""
+"""hil_workflow.py, the HIL workflows' glue: selection, build status and the report rendered from untrusted artifacts
+through agentrc's gh_pr_comment (the agentrc agentrc_pin.py selects), whose PR, job attempt and freshness lookups
+hil_comment.yml runs and agentrc tests. check_build.py is stubbed: stubs prove the plumbing only; the workflows are
+verified by a real CI run."""
 import contextlib
 import io
 import json
@@ -17,6 +18,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / '.claude' / 'skills' / 'hil-contract' / 'scripts'))
 import hil_workflow as W  # noqa: E402
+
+G = W.comment_lib()   # a missing or too old agentrc fails here, naming the remedy
 
 HEAD = 'a' * 40
 MERGE = 'b' * 40
@@ -94,89 +97,72 @@ class Status(Tmp):
 
     def test_missing_versions_are_unknown(self):
         out = self.tmp / 'x.json'
-        run('status', '--board', 'espressif_s3_devkitm', '--attempt', '1', '--outcome', 'failure',
+        run('status', '--board', 'adafruit_metro_esp32s3', '--attempt', '1', '--outcome', 'failure',
             '--versions', str(self.tmp / 'none.json'), '--out', str(out))
         self.assertEqual(json.loads(out.read_text())['platform'], {'id': None, 'version': None})
 
 
-class Api(unittest.TestCase):
-    def gh(self, replies):
-        def fake(path, paginate_key=None):
-            for prefix, reply in replies.items():
-                if path.startswith(prefix):
-                    if isinstance(reply, Exception):
-                        raise reply
-                    return reply
-            raise AssertionError(path)
-        return mock.patch.object(W, 'gh', fake)
+class CommentWorkflow(unittest.TestCase):
+    def test_the_comment_job_asks_for_the_rig_job_of_hil_yml(self):
+        """job-attempt and post name hil.yml and its rig job, whose attempt names the summary artifact; post keeps
+        the sticky action's header, so it updates the comment that action posted."""
+        comment = (ROOT / '.github/workflows/hil_comment.yml').read_text()
+        self.assertIn('--job hil-run', comment)
+        self.assertIn('--workflow hil.yml', comment)
+        self.assertIn('post --repo "$GITHUB_REPOSITORY" --pr "$PR" --header hil-report', comment)
+        self.assertIn('name: hil-run-${{ steps.rig.outputs.attempt }}', comment)
+        hil = (ROOT / '.github/workflows/hil.yml').read_text()
+        self.assertIn('\n  hil-run:\n', hil)
+        self.assertIn('name: hil-run-${{ github.run_attempt }}', hil)
 
-    def test_pr_of_a_same_repo_run_comes_from_its_metadata(self):
-        prs = [{'number': 7, 'base': {'repo': {'url': f'https://api.github.com/repos/{W.UPSTREAM}'}}},
-               {'number': 8, 'base': {'repo': {'url': 'https://api.github.com/repos/other/repo'}}}]
-        with self.gh({}):
-            self.assertEqual(run('pr', '--repo', W.UPSTREAM, '--head-sha', HEAD, '--prs', json.dumps(prs))[1], '7\n')
+    def test_a_forks_code_never_gets_the_rig(self):
+        """hil.yml's rig job skips a fork's PR; the fork rig job checks out no ref but the default branch, takes the
+        artifacts as data and its report's summary only from its own run."""
+        hil = (ROOT / '.github/workflows/hil.yml').read_text()
+        rig = hil[hil.index('\n  hil-run:\n'):]
+        self.assertIn('github.event.pull_request.head.repo.full_name == github.repository', rig[:rig.index('runs-on:')])
+        self.assertEqual(hil.count('self-hosted'), 1)
+        comment = (ROOT / '.github/workflows/hil_comment.yml').read_text()
+        self.assertEqual(comment.count('self-hosted'), 1)
+        job = comment[comment.index('\n  hil-run-fork:\n'):comment.index('\n  hil-comment:\n')]
+        self.assertIn('hil_ci.py run --firmware-only', job)
+        self.assertNotIn('ref:', job)
+        self.assertNotIn('write', job)
+        self.assertIn('run-id: ${{ env.RIG_RUN }}', comment)
+        self.assertNotIn('actions/download-artifact@v', comment)   # pinned by commit: the file's header says why
 
-    def test_pr_of_a_fork_run_is_the_open_pr_of_its_head(self):
-        pulls = [{'number': 5, 'head': {'sha': HEAD}, 'base': {'repo': {'full_name': W.UPSTREAM}}},
-                 {'number': 6, 'head': {'sha': 'c' * 40}, 'base': {'repo': {'full_name': W.UPSTREAM}}}]
-        with self.gh({f'repos/{W.UPSTREAM}/pulls?': pulls}):
-            out = run('pr', '--repo', W.UPSTREAM, '--head-sha', HEAD, '--head-branch', 'fix', '--head-repo', 'u/fork',
-                      '--prs', '[]')[1]
-        self.assertEqual(out, '5\n')
-        with mock.patch.object(W, 'gh', return_value=pulls) as gh:   # the head selector is one query value
-            out = run('pr', '--repo', W.UPSTREAM, '--head-sha', HEAD, '--head-branch', 'a#b+c&d', '--head-repo',
-                      'u/fork', '--prs', '[]')[1]
-        self.assertEqual(out, '5\n')
-        self.assertEqual(gh.call_args[0][0], f'repos/{W.UPSTREAM}/pulls?state=open&per_page=100&head=u%3Aa%23b%2Bc%26d')
 
-    def test_an_ambiguous_or_missing_pr_gets_no_comment(self):
-        pulls = [{'number': n, 'head': {'sha': HEAD}, 'base': {'repo': {'full_name': W.UPSTREAM}}} for n in (5, 6)]
-        with self.gh({f'repos/{W.UPSTREAM}/pulls?': pulls}):
-            code, out, err = run('pr', '--repo', W.UPSTREAM, '--head-sha', HEAD, '--head-branch', 'b',
-                                 '--head-repo', 'u/f')
-        self.assertEqual((code, out), (0, ''))
-        self.assertIn('ambiguous', err)
-        with self.gh({f'repos/{W.UPSTREAM}/pulls?': W.ApiError('down')}):
-            self.assertEqual(run('pr', '--repo', W.UPSTREAM, '--head-sha', HEAD, '--head-branch', 'b',
-                                 '--head-repo', 'u/f')[:2], (2, ''))
+class ForkPlan(Tmp):
+    def plan(self, run_id='9', **over):
+        sel = {'eligible': True, 'runId': '9', 'tested': MERGE, 'hil': {'boards': ['raspberry_pi_pico']}, **over}
+        (self.tmp / 'hil-selection.json').write_text(json.dumps(sel))
+        gh_out = self.tmp / 'gh_output'
+        gh_out.unlink(missing_ok=True)
+        with mock.patch.dict(os.environ, {'GITHUB_OUTPUT': str(gh_out)}):
+            self.assertEqual(run('fork-plan', '--selection', str(self.tmp), '--run-id', run_id)[0], 0)
+        return gh_out.read_text()
 
-    def test_rig_attempt_is_the_hil_run_jobs_own(self):
-        jobs = f'repos/{W.UPSTREAM}/actions/runs/9/attempts/3/jobs'
-        with self.gh({jobs: [{'name': 'select', 'run_attempt': 3},
-                             {'name': 'hil-run', 'run_attempt': 2, 'conclusion': 'success'}]}):
-            self.assertEqual(run('rig-attempt', '--repo', W.UPSTREAM, '--run-id', '9', '--attempt', '3')[1], '2\n')
-        with self.gh({jobs: [{'name': 'hil-run', 'run_attempt': 3, 'conclusion': 'skipped'}]}):
-            self.assertEqual(run('rig-attempt', '--repo', W.UPSTREAM, '--run-id', '9', '--attempt', '3')[1], '')
-        with self.gh({jobs: W.ApiError('down')}):
-            self.assertEqual(run('rig-attempt', '--repo', W.UPSTREAM, '--run-id', '9', '--attempt', '3')[0], 2)
+    def test_only_this_rosters_boards_reach_the_rig_job(self):
+        evil = ['raspberry_pi_pico', 'mine; id', '$(id)', 'x\nboards=y', 3, ['raspberry_pi_pico2']]
+        self.assertEqual(self.plan(hil={'boards': evil}), f'boards=raspberry_pi_pico\ntested={MERGE}\n')
 
-    def fresh(self, replies):
-        with self.gh(replies):
-            return run('fresh', '--repo', W.UPSTREAM, '--pr', '7', '--run-id', '9', '--attempt', '2',
-                       '--head-sha', HEAD)[:2]
-
-    def test_fresh(self):
-        pull = {f'repos/{W.UPSTREAM}/pulls/7': {'head': {'sha': HEAD, 'ref': 'fix', 'repo': {'full_name': 'u/f'}}}}
-        runs = f'repos/{W.UPSTREAM}/actions/workflows/{W.WORKFLOW}/runs'
-        mine = {'id': 9, 'run_number': 4, 'pull_requests': [{'number': 7}]}
-        other_pr = {'id': 12, 'run_number': 6, 'pull_requests': [{'number': 8}]}
-        fork = {'id': 11, 'run_number': 5, 'pull_requests': [], 'head_branch': 'fix',
-                'head_repository': {'full_name': 'u/f'}}
-        self.assertEqual(self.fresh({**pull, runs: [mine, other_pr], f'repos/{W.UPSTREAM}/actions/runs/9':
-                                     {'run_attempt': 2}}), (0, 'current\n'))
-        self.assertEqual(self.fresh({**pull, runs: [mine, fork]}), (1, 'stale: a newer HIL run exists: 11\n'))
-        self.assertEqual(self.fresh({**pull, runs: [mine], f'repos/{W.UPSTREAM}/actions/runs/9': {'run_attempt': 3}}),
-                         (1, 'stale: a newer attempt exists\n'))
-        moved = {f'repos/{W.UPSTREAM}/pulls/7': {'head': {'sha': 'c' * 40}}}
-        self.assertEqual(self.fresh(moved), (1, 'stale: the PR head moved on\n'))
-        self.assertEqual(self.fresh({f'repos/{W.UPSTREAM}/pulls/7': W.ApiError('down')})[0], 2)
+    def test_an_unusable_selection_names_none(self):
+        none = 'boards=\ntested=\n'
+        for over in ({'tested': 'b' * 39 + '\n'}, {'tested': '$(id)'}, {'tested': None}, {'runId': '8'},
+                     {'eligible': False}, {'eligible': 'yes'}):
+            with self.subTest(over=over):
+                self.assertEqual(self.plan(**over), none)
+        self.assertEqual(self.plan(hil=[]), f'boards=\ntested={MERGE}\n')
+        (self.tmp / 'hil-selection.json').unlink()
+        with mock.patch.dict(os.environ, {'GITHUB_OUTPUT': ''}):
+            self.assertEqual(run('fork-plan', '--selection', str(self.tmp), '--run-id', '9')[1], none)
 
 
 def board(name, verdict='pass', tests=(('cdc_echo', True),), **over):
     r = {'board': name, 'verdict': verdict, 'detail': '', 'flaky': False, 'retry': '', 'waitedS': 0, 'runS': 75,
          'tests': [{'test': t, 'pass': p, 'detail': f'{t} detail'} for t, p in tests],
          'cleanup': {'pass': True, 'state': 'restored', 'holder': None},
-         'firmware': {'platform': {'id': 'rp2040:rp2040', 'version': '5.4.4'}}}
+         'firmware': {'platform': {'id': 'rp2040:rp2040', 'version': '5.4.4', 'git': None}}}
     r.update(over)
     return r
 
@@ -208,29 +194,73 @@ class Render(Tmp):
                    {'board': name, 'attempt': attempt, 'outcome': outcome,
                     'platform': {'id': 'rp2040:rp2040', 'version': '5.4.4'}})
 
-    def render(self, rig_attempt='2', conclusion='success'):
+    def render(self, rig_attempt='2', conclusion='success', *more):
         out = self.tmp / 'comment.md'
         code, _, _ = run('render', '--selection', str(self.tmp / 'selection'), '--status', str(self.tmp / 'status'),
                          '--run', str(self.tmp / 'run'), '--run-id', '9', '--rig-attempt', rig_attempt,
                          '--pr-head', HEAD, '--run-url', 'https://github.com/x/y/actions/runs/9',
-                         '--conclusion', conclusion, '--out', str(out))
+                         '--conclusion', conclusion, '--out', str(out), *more)
         self.assertEqual(code, 0)
         return out.read_text()
 
     def test_a_passing_board(self):
         self.selection()
         self.status('raspberry_pi_pico', 2)
-        fw = {'platform': {'id': 'rp2040:rp2040', 'version': '5.4.5'}}
+        fw = {'platform': {'id': 'rp2040:rp2040', 'version': '5.4.5', 'git': None}}
         self.summary([board('raspberry_pi_pico', tests=[('cdc_echo', True), ('hid_inout', True)], firmware=fw)])
         text = self.render()
         self.assertTrue(text.startswith(W.TITLE))
         self.assertIn('**1** pass', text)
         row = next(ln for ln in text.splitlines() if ln.startswith('| `raspberry_pi_pico`'))
         self.assertEqual(row, '| `raspberry_pi_pico` | ✅ | ✅ pass | ✅ | ✅ | — | — | ✅ | 1m15s | '
-                              '`rp2040:rp2040 5.4.5` |')  # the firmware's core outranks the build status
+                              '`rp2040:rp2040 5.4.5, non-git: id/version only` |')  # the firmware's outranks the status
         self.assertIn('[run 9 attempt 2](https://github.com/x/y/actions/runs/9)', text)
         self.summary([board('raspberry_pi_pico', tests=[('cdc_echo', True), ('hid_inout', True)], firmware=None)])
-        self.assertIn(row.replace('5.4.5', '5.4.4'), self.render())  # the core falls back to the build status
+        self.assertIn(row.replace('5.4.5, non-git: id/version only', '5.4.4'), self.render())  # else the build status's
+
+    def test_the_core_column_shows_the_records_core_provenance(self):
+        plat = {'id': 'adafruit:samd', 'version': '1.7.17'}
+        commit, content = 'a' * 40, 'c' * 64
+        cases = [
+            (None, '`adafruit:samd 1.7.17, non-git: id/version only`'),
+            ({'commit': commit, 'dirty': False, 'content': content},
+             f'`adafruit:samd 1.7.17, commit {"a" * 12}, content {"c" * 12}`'),
+            ({'commit': commit, 'dirty': True, 'content': content},
+             f'`adafruit:samd 1.7.17, commit {"a" * 12}, modified, content {"c" * 12}`'),
+            ({'commit': commit, 'dirty': True, 'content': None, 'contentError': 'not | a `tree`'},
+             f'`` adafruit:samd 1.7.17, commit {"a" * 12}, modified, content unavailable: not \\| a `tree` ``'),
+            ({'commit': 7, 'dirty': 'yes', 'content': ['x']},
+             '`adafruit:samd 1.7.17, commit ?, dirty ?, content unavailable`'),
+            ('dirty', '`adafruit:samd 1.7.17, malformed git provenance`'),
+        ]
+        for git, cell in cases:
+            with self.subTest(git=git):
+                self.assertEqual(W.core_of(None, {'firmware': {'platform': {**plat, 'git': git}}}), cell)
+        # a record always writes git; a build status's platform has id/version only
+        self.assertEqual(W.core_of(None, {'firmware': {'platform': plat}}),
+                         '`adafruit:samd 1.7.17, malformed git provenance`')
+        self.assertEqual(W.core_of({'platform': {**plat, 'git': None}}, None), '`adafruit:samd 1.7.17`')
+
+    def test_a_forks_report_names_the_harness_and_what_of_it_did_not_run(self):
+        self.selection(('raspberry_pi_pico', 'my_board'))
+        self.write('run/summary.json', {'kind': 'arduino-hil-ci', 'runId': '9', 'attempt': 1, 'harness': 'c' * 40,
+                                        'boards': [board('raspberry_pi_pico')]})
+        changed = self.tmp / 'changed'
+        changed.write_text('src/a.c\n')
+        fork = ('--fork-rig-url', 'https://github.com/x/y/actions/runs/11', '--changed', str(changed))
+        text = self.render('1', 'success', *fork)
+        self.assertIn('[run 9](https://github.com/x/y/actions/runs/9) · '
+                      '[rig run attempt 1](https://github.com/x/y/actions/runs/11)', text)
+        self.assertIn(f'the default branch\'s harness (`{"c" * 10}`)', text)
+        self.assertIn('- `my_board`: not run, it is not on the default branch\'s roster', text)
+        self.assertNotIn('Not exercised', text)
+        changed.write_text('test/hil/ci.json\n.claude/skills/hil-contract/scripts/hil_test.py\nsrc/a.c\n')
+        text = self.render('1', 'success', *fork)
+        self.assertIn('Not exercised on the rig, changed by this pull request: `test/hil/ci.json`, '
+                      '`.claude/skills/hil-contract/scripts/hil_test.py`.', text)
+        self.assertIn('could not be read', self.render('1', 'success', *fork[:2]))
+        self.selection(())
+        self.assertIn('The fork\'s selection names no farm board.', self.render('', 'success', *fork))
 
     def test_failures_retries_and_waits_are_noted(self):
         self.selection(boards=('metro_m4_express', 'raspberry_pi_pico'))
@@ -303,6 +333,17 @@ class Render(Tmp):
         self.summary([board('raspberry_pi_pico')])
         self.assertIn('| `raspberry_pi_pico` | ✅ |', self.render())
 
+    def test_a_lone_status_artifact_has_its_file_at_the_top(self):
+        self.selection()
+        self.summary([board('raspberry_pi_pico')])
+        for status, cell in (({'board': 'raspberry_pi_pico', 'attempt': 2, 'outcome': 'success'}, '✅'),
+                             ({'board': 'metro_m4_express', 'attempt': 2, 'outcome': 'success'}, '❔'),
+                             ({'board': 'raspberry_pi_pico', 'attempt': '2', 'outcome': 'success'}, '❔'),
+                             ([], '❔')):
+            with self.subTest(status=status):
+                self.write('status/raspberry_pi_pico.json', status)
+                self.assertIn(f'| `raspberry_pi_pico` | {cell} |', self.render())
+
     def test_a_board_whose_rerun_build_failed_says_its_earlier_build_ran(self):
         self.selection()
         self.status('raspberry_pi_pico', 2, 'failure')
@@ -315,7 +356,7 @@ class Render(Tmp):
         (self.tmp / 'run' / 'summary.json').symlink_to(outside)
         self.assertIn('left no readable summary', self.render())
         (self.tmp / 'run' / 'summary.json').unlink()
-        (self.tmp / 'run' / 'summary.json').write_text('x' * (W.MAX_JSON + 1))
+        (self.tmp / 'run' / 'summary.json').write_text('x' * (G.MAX_JSON + 1))
         self.assertIn('left no readable summary', self.render())
         self.write('status/hil-status-raspberry_pi_pico-2/raspberry_pi_pico.json',
                    {'board': 'metro_m4_express', 'attempt': 2, 'outcome': 'success'})   # names another board
@@ -353,16 +394,16 @@ class Render(Tmp):
             self.summary([board('raspberry_pi_pico', runS='RUN_S')])
             p = self.tmp / 'run' / 'summary.json'
             p.write_text(p.read_text().replace('"RUN_S"', run_s))
-            self.assertIn('| ✅ | — | `rp2040:rp2040 5.4.4` |', self.render())
+            self.assertIn('| ✅ | — | `rp2040:rp2040 5.4.4, non-git: id/version only` |', self.render())
 
     def test_a_huge_report_is_truncated(self):
         self.selection(boards=tuple(f'b{i}' for i in range(400)))
         self.summary([board(f'b{i}', 'fail', detail='x' * 400) for i in range(400)])
-        with mock.patch.object(W, 'MAX_COMMENT', 1 << 30):
+        with mock.patch.object(G, 'cap', lambda text: text):
             full = self.render()
-        self.assertEqual(full[W.MAX_COMMENT - 1:W.MAX_COMMENT + 1], 'xx')   # the limit falls inside a code span
+        self.assertEqual(full[G.MAX_COMMENT - 1:G.MAX_COMMENT + 1], 'xx')   # the limit falls inside a code span
         text = self.render()
-        self.assertLessEqual(len(text), W.MAX_COMMENT + 100)
+        self.assertLessEqual(len(text), G.MAX_COMMENT)
         body, marker = text.split('\n…truncated', 1)
         self.assertIn('see the run', marker)
         for ln in body.splitlines():   # every line kept whole, so no code span is left open

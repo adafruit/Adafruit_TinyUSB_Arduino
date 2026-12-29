@@ -144,7 +144,6 @@ class Selection(unittest.TestCase):
             '.claude/skills/hil-contract/scripts/hil_test.py': ('hil', None),
             'test/hil/ci.json': ('hil', None),
             'test/hil/agentrc.json': ('hil', None),
-            'test/hil/esp32_ts3usb30.cpp': ('fixture', 'test/hil/esp32_ts3usb30.cpp'),
             '.claude/test/test_hil.py': ('tests', 'hil'),
             '.claude/test/test_hil_remote.py': ('tests', 'hil_remote'),
             'README.md': ('nothing', None),
@@ -184,12 +183,17 @@ class Selection(unittest.TestCase):
         self.assertEqual(set(sel['builds']), {'metro_m0_tinyusb'})    # .metro_m0_tinyusb.test.only
 
     def test_example_eligible_on_no_board_is_uncovered(self):
-        sketch = 'examples/MassStorage/msc_esp32_file_browser'    # .funhouse/.magtag/.metroesp32s2.test.only
-        self.assertEqual(eng.unbuildable_examples(), [sketch])   # CI's matrix builds it on no board either
-        path = f'{sketch}/msc_esp32_file_browser.ino'
-        sel = eng.select([path])
-        self.assertEqual(sel['builds'], {})
-        self.assertEqual([u['path'] for u in sel['uncovered']], [path])
+        sketches = [
+            'examples/MassStorage/msc_esp32_file_browser',  # .funhouse/.magtag/.metroesp32s2.test.only
+            'examples/MassStorage/msc_sdio_ch32',           # .none.test.only: no Metro SDIO target in CI
+        ]
+        self.assertEqual(eng.unbuildable_examples(), sketches)
+        for sketch in sketches:
+            with self.subTest(sketch=sketch):
+                path = f'{sketch}/{Path(sketch).name}.ino'
+                sel = eng.select([path])
+                self.assertEqual(sel['builds'], {})
+                self.assertEqual([u['path'] for u in sel['uncovered']], [path])
 
     def test_skip_txt_lines(self):
         self.assertFalse(eng.eligible('CH32V20x_EVT', 'examples/WebUSB/webusb_rgb'))
@@ -207,17 +211,11 @@ class Selection(unittest.TestCase):
         self.assertEqual([u['family'] for u in sel['hil']['uncovered']], ['nrf'])
 
     def test_hil_sketch_change_selects_only_boards_of_its_role(self):
-        roster = ['raspberry_pi_pico', 'raspberry_pi_pico_w', 'espressif_s3_devkitm']
+        roster = ['raspberry_pi_pico', 'raspberry_pi_pico_w', 'adafruit_metro_esp32s3']
         sel = eng.select(['examples/Host/Simple/host_device_info/host_device_info.ino'], roster=roster)
         self.assertEqual(sel['hil']['boards'], ['raspberry_pi_pico_w'])
         sel = eng.select(['examples/CDC/serial_echo/serial_echo.ino'], roster=roster)
-        self.assertEqual(sel['hil']['boards'], ['espressif_s3_devkitm', 'raspberry_pi_pico'])
-
-    def test_fixture_change_builds_and_selects_its_boards(self):
-        sel = eng.select(['test/hil/esp32_ts3usb30.cpp'], roster=['raspberry_pi_pico', 'espressif_p4_function_ev'])
-        sketches = list(cb.HIL_SKETCHES['device'])
-        self.assertEqual(sel['builds'], {'espressif_p4_function_ev': sketches, 'espressif_s3_devkitm': sketches})
-        self.assertEqual(sel['hil']['boards'], ['espressif_p4_function_ev'])
+        self.assertEqual(sel['hil']['boards'], ['adafruit_metro_esp32s3', 'raspberry_pi_pico'])
 
     def test_hil_workflow_and_ci_scripts_run_the_battery_on_every_board(self):
         roster = ['raspberry_pi_pico', 'metro_m4_express']
@@ -233,7 +231,7 @@ class Selection(unittest.TestCase):
     def test_build_contract_change_smoke_builds_each_image_kind(self):
         sel = eng.select(['.claude/skills/build/scripts/check_build.py'])
         self.assertEqual(sel['builds'], {b: ['examples/CDC/serial_echo'] for b in
-                                         ('espressif_s3_devkitm', 'metro_m4_express', 'raspberry_pi_pico')})
+                                         ('adafruit_metro_esp32s3', 'metro_m4_express', 'raspberry_pi_pico')})
 
     def test_select_only_exit_and_shape(self):
         code, out = run_main(['--select-only', '--scope', 'README.md'])
