@@ -72,7 +72,12 @@ bool Adafruit_USBH_CDC::mount(uint8_t idx) {
 
   uint32_t local_baud = baud();
   if (local_baud != _baud) {
+#if CFG_TUSB_OS_HAS_SCHEDULER
+    // tuh_cdc_mount_cb() runs in the host task, where usbh refuses to block
+    return setBaudrate(_baud, [](tuh_xfer_t *) {});
+#else
     return setBaudrate(_baud);
+#endif
   }
 
   return true;

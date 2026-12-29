@@ -119,6 +119,8 @@ void loop1() {
 //--------------------------------------------------------------------+
 void print_device_descriptor(tuh_xfer_t *xfer);
 
+void print_strings(tuh_xfer_t *xfer);
+
 void utf16_to_utf8(uint16_t *temp_buf, size_t buf_len);
 
 void print_lsusb(void) {
@@ -185,30 +187,51 @@ void print_device_descriptor(tuh_xfer_t *xfer) {
   Serial.printf("  idProduct           0x%04x\r\n" , desc->idProduct);
   Serial.printf("  bcdDevice           %04x\r\n"   , desc->bcdDevice);
 
-  // Get String descriptor using Sync API
-  Serial.printf("  iManufacturer       %u     ", desc->iManufacturer);
-  if (XFER_RESULT_SUCCESS ==
-      tuh_descriptor_get_manufacturer_string_sync(daddr, LANGUAGE_ID, dev->manufacturer, sizeof(dev->manufacturer))) {
-    utf16_to_utf8(dev->manufacturer, sizeof(dev->manufacturer));
-    Serial.printf((char *) dev->manufacturer);
-  }
-  Serial.printf("\r\n");
+  print_strings(xfer);
+}
 
-  Serial.printf("  iProduct            %u     ", desc->iProduct);
-  if (XFER_RESULT_SUCCESS ==
-      tuh_descriptor_get_product_string_sync(daddr, LANGUAGE_ID, dev->product, sizeof(dev->product))) {
-    utf16_to_utf8(dev->product, sizeof(dev->product));
-    Serial.printf((char *) dev->product);
-  }
-  Serial.printf("\r\n");
+// Read and print the strings one after another. This runs in the host task, where the _sync API is refused on RTOS
+// ports, so each read is asynchronous and calls back here with its step in user_data (0: device descriptor).
+void print_strings(tuh_xfer_t *xfer) {
+  uint8_t const daddr = xfer->daddr;
+  dev_info_t *dev = &dev_info[daddr - 1];
+  tusb_desc_device_t *desc = &dev->desc_device;
 
-  Serial.printf("  iSerialNumber       %u     ", desc->iSerialNumber);
-  if (XFER_RESULT_SUCCESS ==
-      tuh_descriptor_get_serial_string_sync(daddr, LANGUAGE_ID, dev->serial, sizeof(dev->serial))) {
-    utf16_to_utf8(dev->serial, sizeof(dev->serial));
-    Serial.printf((char *) dev->serial);
+  if (xfer->user_data != 0) {
+    if (XFER_RESULT_SUCCESS == xfer->result) {
+      utf16_to_utf8((uint16_t *) xfer->buffer, xfer->setup->wLength);
+      Serial.print((char *) xfer->buffer);
+    }
+    Serial.printf("\r\n");
   }
-  Serial.printf("\r\n");
+
+  switch (xfer->user_data) {
+    case 0:
+      Serial.printf("  iManufacturer       %u     ", desc->iManufacturer);
+      if (tuh_descriptor_get_manufacturer_string(daddr, LANGUAGE_ID, dev->manufacturer, sizeof(dev->manufacturer),
+                                                 print_strings, 1)) {
+        return;
+      }
+      Serial.printf("\r\n");
+      // fall through
+
+    case 1:
+      Serial.printf("  iProduct            %u     ", desc->iProduct);
+      if (tuh_descriptor_get_product_string(daddr, LANGUAGE_ID, dev->product, sizeof(dev->product),
+                                            print_strings, 2)) {
+        return;
+      }
+      Serial.printf("\r\n");
+      // fall through
+
+    case 2:
+      Serial.printf("  iSerialNumber       %u     ", desc->iSerialNumber);
+      if (tuh_descriptor_get_serial_string(daddr, LANGUAGE_ID, dev->serial, sizeof(dev->serial),
+                                           print_strings, 3)) {
+        return;
+      }
+      Serial.printf("\r\n");
+  }
 
   Serial.printf("  bNumConfigurations  %u\r\n", desc->bNumConfigurations);
 
