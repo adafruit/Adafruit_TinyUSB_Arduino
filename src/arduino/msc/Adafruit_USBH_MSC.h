@@ -43,6 +43,8 @@ public:
 
   // Set active LUN
   bool setActiveLUN(uint8_t lun);
+  // Do not read or write this object in cb: a task waiting for the write could
+  // then get that result instead of its own
   void setWriteCompleteCallback(tuh_msc_complete_cb_t cb);
 
   //------------- SdFat v2 FsBlockDeviceInterface API -------------//
@@ -58,6 +60,7 @@ public:
   //------------- Internal APIs -------------//
   bool _io_complete_cb(uint8_t dev_addr,
                        tuh_msc_complete_data_t const *cb_data);
+  void _reset_complete_cb(uint8_t dev_addr, bool success);
 
 private:
   uint8_t _daddr;
@@ -66,9 +69,11 @@ private:
   // TODO use mutex to prevent race condition or atomic for better
   // implementation
   volatile bool _busy;
+  volatile bool _io_ok; // result of the last command or reset
 
   tuh_msc_complete_cb_t _wr_cb;
 
+  bool ready_for_io(void);
   bool wait_for_io(void);
 };
 
