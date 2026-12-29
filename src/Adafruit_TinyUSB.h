@@ -30,6 +30,7 @@
 // Device
 #if CFG_TUD_ENABLED
 
+#include "arduino/Adafruit_TinyUSB_API.h"
 #include "arduino/Adafruit_USBD_Device.h"
 
 #if CFG_TUD_CDC
@@ -55,10 +56,6 @@
 #if CFG_TUD_VIDEO
 #include "arduino/video/Adafruit_USBD_Video.h"
 #endif
-
-// Initialize device hardware, stack, also Serial as CDC
-// Wrapper for TinyUSBDevice.begin(rhport)
-void TinyUSB_Device_Init(uint8_t rhport);
 
 #endif
 

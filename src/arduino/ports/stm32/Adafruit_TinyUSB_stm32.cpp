@@ -44,9 +44,11 @@ void OTG_FS_IRQHandler(void) { tud_int_handler(0); }
 
 void yield(void) {
   tud_task();
+#if CFG_TUD_CDC
   if (tud_cdc_connected()) {
     tud_cdc_write_flush();
   }
+#endif
 }
 
 } // extern "C"
