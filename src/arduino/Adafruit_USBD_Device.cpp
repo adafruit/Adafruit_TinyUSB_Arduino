@@ -245,8 +245,7 @@ bool Adafruit_USBD_Device::begin(uint8_t rhport) {
   // follow USBCDC cdc descriptor
   uint8_t itfnum = allocInterface(2);
   uint8_t strid = addStringDescriptor("TinyUSB Serial");
-  uint16_t const mps =
-      (TUD_OPT_HIGH_SPEED ? 512 : 64); // TODO actual link speed
+  uint16_t const mps = (TUD_OPT_HIGH_SPEED ? 512 : 64);
   uint8_t const desc_cdc[TUD_CDC_DESC_LEN] = {
       TUD_CDC_DESCRIPTOR(itfnum, strid, 0x85, 64, 0x03, 0x84, mps)};
 
@@ -329,6 +328,57 @@ uint16_t const *Adafruit_USBD_Device::descriptor_string_cb(uint8_t index,
   return _desc_str;
 }
 
+#if TUD_OPT_HIGH_SPEED
+//--------------------------------------------------------------------+
+// Speed dependent descriptors (USB 2.0 9.2.6.6)
+//--------------------------------------------------------------------+
+
+// Interfaces are built for high speed, the configuration for full speed is a
+// copy of it
+typedef struct {
+  uint8_t *buf;
+  uint16_t buflen;
+} desc_copy_t;
+
+static uint8_t const *copy_configuration(desc_copy_t *copy, uint8_t const *cfg,
+                                         uint16_t len, uint8_t desc_type,
+                                         bool full_speed) {
+  if (copy->buflen < len) {
+    uint8_t *buf = (uint8_t *)realloc(copy->buf, len);
+    if (!buf) {
+      return NULL;
+    }
+    copy->buf = buf;
+    copy->buflen = len;
+  }
+
+  memcpy(copy->buf, cfg, len);
+  copy->buf[offsetof(tusb_desc_configuration_t, bDescriptorType)] = desc_type;
+
+  if (!full_speed) {
+    return copy->buf;
+  }
+
+  uint8_t *p = copy->buf;
+  uint8_t *const end = p + len;
+  while (end - p >= 2 && tu_desc_in_bounds(p, end)) {
+    tusb_desc_endpoint_t *ep = (tusb_desc_endpoint_t *)p;
+    // Bulk and interrupt packets are at most 64 bytes at full speed (USB 2.0
+    // 5.7.3, 5.8.3)
+    if (tu_desc_type(p) == TUSB_DESC_ENDPOINT &&
+        tu_desc_len(p) >= sizeof(*ep) &&
+        (ep->bmAttributes.xfer == TUSB_XFER_BULK ||
+         ep->bmAttributes.xfer == TUSB_XFER_INTERRUPT) &&
+        tu_edpt_packet_size(ep) > 64) {
+      ep->wMaxPacketSize = tu_htole16(64);
+    }
+    p += tu_desc_len(p);
+  }
+
+  return copy->buf;
+}
+#endif
+
 //--------------------------------------------------------------------+
 // TinyUSB stack callbacks
 //--------------------------------------------------------------------+
@@ -346,8 +396,46 @@ uint8_t const *tud_descriptor_device_cb(void) {
 // enough for transfer to complete
 uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
   (void)index;
+#if TUD_OPT_HIGH_SPEED
+  if (tud_speed_get() != TUSB_SPEED_HIGH) {
+    static desc_copy_t copy;
+    return copy_configuration(&copy, TinyUSBDevice._desc_cfg,
+                              TinyUSBDevice._desc_cfg_len,
+                              TUSB_DESC_CONFIGURATION, true);
+  }
+#endif
   return TinyUSBDevice._desc_cfg;
 }
+
+#if TUD_OPT_HIGH_SPEED
+// Invoked when received GET DEVICE QUALIFIER DESCRIPTOR
+uint8_t const *tud_descriptor_device_qualifier_cb(void) {
+  tusb_desc_device_t const *dev = &TinyUSBDevice._desc_device;
+  static tusb_desc_device_qualifier_t qualifier;
+
+  qualifier.bLength = sizeof(qualifier);
+  qualifier.bDescriptorType = TUSB_DESC_DEVICE_QUALIFIER;
+  qualifier.bcdUSB = dev->bcdUSB;
+  qualifier.bDeviceClass = dev->bDeviceClass;
+  qualifier.bDeviceSubClass = dev->bDeviceSubClass;
+  qualifier.bDeviceProtocol = dev->bDeviceProtocol;
+  qualifier.bMaxPacketSize0 = dev->bMaxPacketSize0;
+  qualifier.bNumConfigurations = dev->bNumConfigurations;
+
+  return (uint8_t const *)&qualifier;
+}
+
+// Invoked when received GET OTHER SPEED CONFIGURATION DESCRIPTOR. Its copy is
+// not the one of tud_descriptor_configuration_cb(), which class drivers keep
+// pointers into
+uint8_t const *tud_descriptor_other_speed_configuration_cb(uint8_t index) {
+  (void)index;
+  static desc_copy_t copy;
+  return copy_configuration(
+      &copy, TinyUSBDevice._desc_cfg, TinyUSBDevice._desc_cfg_len,
+      TUSB_DESC_OTHER_SPEED_CONFIG, tud_speed_get() == TUSB_SPEED_HIGH);
+}
+#endif
 
 // Invoked when received GET STRING DESCRIPTOR request
 // Application return pointer to descriptor, whose contents must exist long
