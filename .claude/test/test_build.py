@@ -50,12 +50,11 @@ class Tables(unittest.TestCase):
         for platform in matrix:
             self.assertIn(platform, cb.BOARDS)
 
-    def test_legacy_filter_selects_both_ch32_cores(self):
+    def test_legacy_filter_selects_every_ch32_board(self):
         select_boards = runpy.run_path(str(ROOT / 'tools/build_all.py'))['select_boards']
+        expected = {name: b['fqbn'] for name, b in cb.BOARDS.items() if b['family'] == 'ch32'}
         for query in ('ch32', 'CH32'):
-            self.assertEqual({b[0] for b in select_boards(query)},
-                             {'CH32V20x_EVT', 'ch32_community_ch32v20x_tinyusb_usbd', 'ch32_community_metro_ch32v407',
-                              'ch32_community_metro_ch32v467'})
+            self.assertEqual(dict(select_boards(query)), expected)
 
     def test_ch32_checkout_guard_requires_the_selected_vendor(self):
         wf = (ROOT / '.github/workflows/githubci.yml').read_text()
@@ -158,11 +157,10 @@ class Selection(unittest.TestCase):
         sel = eng.select(['src/arduino/ports/rp2040/Adafruit_TinyUSB_rp2040.cpp'])
         self.assertEqual(set(sel['builds']), set(cb.REPRESENTATIVES['rp2040']))
 
-    def test_ch32_port_change_builds_both_cores(self):
+    def test_ch32_port_change_builds_its_representatives(self):
         for path in ('src/arduino/ports/ch32/x.cpp', 'src/portable/wch/dcd_ch32_usbhs.c'):
             selected = eng.select([path], only_examples=['examples/CDC/serial_echo'])
-            self.assertEqual(set(selected['builds']), {'CH32V20x_EVT', 'ch32_community_ch32v20x_tinyusb_usbd',
-                                                       'ch32_community_metro_ch32v467'})
+            self.assertEqual(set(selected['builds']), set(cb.REPRESENTATIVES['ch32']))
 
     def test_community_webusb_examples_are_eligible(self):
         for example in ('webusb_rgb', 'webusb_serial'):
@@ -181,19 +179,16 @@ class Selection(unittest.TestCase):
         self.assertIn('raspberry_pi_pico', sel['builds'])
         sel = eng.select(['examples/MassStorage/msc_internal_flash_samd/msc_internal_flash_samd.ino'])
         self.assertEqual(set(sel['builds']), {'metro_m0_tinyusb'})    # .metro_m0_tinyusb.test.only
+        sel = eng.select(['examples/MassStorage/msc_sdio_ch32/msc_sdio_ch32.ino'])
+        self.assertEqual(set(sel['builds']), {'ch32_community_metro_ch32v407', 'ch32_community_metro_ch32v467'})
 
     def test_example_eligible_on_no_board_is_uncovered(self):
-        sketches = [
-            'examples/MassStorage/msc_esp32_file_browser',  # .funhouse/.magtag/.metroesp32s2.test.only
-            'examples/MassStorage/msc_sdio_ch32',           # .none.test.only: no Metro SDIO target in CI
-        ]
-        self.assertEqual(eng.unbuildable_examples(), sketches)
-        for sketch in sketches:
-            with self.subTest(sketch=sketch):
-                path = f'{sketch}/{Path(sketch).name}.ino'
-                sel = eng.select([path])
-                self.assertEqual(sel['builds'], {})
-                self.assertEqual([u['path'] for u in sel['uncovered']], [path])
+        sketch = 'examples/MassStorage/msc_esp32_file_browser'        # .funhouse/.magtag/.metroesp32s2.test.only
+        self.assertEqual(eng.unbuildable_examples(), [sketch])
+        path = f'{sketch}/msc_esp32_file_browser.ino'
+        sel = eng.select([path])
+        self.assertEqual(sel['builds'], {})
+        self.assertEqual([u['path'] for u in sel['uncovered']], [path])
 
     def test_skip_txt_lines(self):
         self.assertFalse(eng.eligible('CH32V20x_EVT', 'examples/WebUSB/webusb_rgb'))
