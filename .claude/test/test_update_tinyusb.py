@@ -62,7 +62,7 @@ class Sync(unittest.TestCase):
         for p in vendored:
             put(self.lib, {p: (self.up / p).read_bytes()})
         put(self.lib, {'src/tusb_option.h': OPTION_ESP32, 'src/arduino/w.cpp': b'w\n', 'src/tusb_config.h': b'cfg\n',
-                       'src/Adafruit_TinyUSB.h': b'h\n'})
+                       'src/Adafruit_TinyUSB.h': b'h\n', 'src/tusb_os_custom.h': b'os\n'})
         os.chmod(self.lib / 'src/tool.py', 0o755)
         self.manifest(self.base, vendored)
         commit(self.lib)
@@ -222,6 +222,10 @@ class Sync(unittest.TestCase):
         self.assert_refused(['apply', '--ref', t, '--skip', 'src/CMakeLists.txt'], 'not a file upstream added')
         self.assert_refused(['apply', '--ref', t, '--include', 'src/tusb.c'], 'not an omitted upstream file')
         self.assert_refused(['apply', '--ref', t, '--include', 'src/tusb_config.h'], 'not an omitted upstream file')
+
+    def test_refuses_upstream_adding_the_custom_osal(self):
+        t = self.upstream_change({'src/tusb_os_custom.h': b'upstream os\n'})
+        self.assert_refused(['apply', '--ref', t], 'src/tusb_os_custom.h: upstream added a protected path')
 
     def test_refuses_upstream_adding_a_protected_path(self):
         t = self.upstream_change({'src/arduino/x.h': b'x\n'})
@@ -427,7 +431,8 @@ class Sync(unittest.TestCase):
 
     def test_restore_refuses_paths_it_does_not_own(self):
         self.drift({'src/tusb.c': b'local fix\n'})
-        for p in ('src/portable/omitted/dcd.c', 'src/arduino/w.cpp', 'src/tusb_config.h', 'src/../x.c', 'src/new.c'):
+        for p in ('src/portable/omitted/dcd.c', 'src/arduino/w.cpp', 'src/tusb_config.h', 'src/tusb_os_custom.h',
+                  'src/../x.c', 'src/new.c'):
             self.assert_refused(['restore', p], 'not a vendored file')
         self.assert_refused(['restore', 'src/class/a.c'], 'not drifted')
         self.assert_refused(['restore', 'src/tusb.c', 'src/class/a.c'], 'not drifted')   # all or nothing

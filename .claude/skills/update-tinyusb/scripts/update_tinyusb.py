@@ -33,7 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 MANIFEST = '.claude/skills/update-tinyusb/upstream.json'
 OPTION_H = 'src/tusb_option.h'
-PROTECTED_FILES = ('src/Adafruit_TinyUSB.h', 'src/tusb_config.h')
+PROTECTED_FILES = ('src/Adafruit_TinyUSB.h', 'src/tusb_config.h', 'src/tusb_os_custom.h')
 PROTECTED_DIRS = ('src/arduino/',)
 MODES = {'100644': False, '100755': True}   # git blob mode -> executable
 SHA = re.compile(r'[0-9a-f]{40}')

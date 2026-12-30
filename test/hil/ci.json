@@ -5,7 +5,7 @@
       "uid": "E6614C311B764A37",
       "probe": "E6614103E72C1D2F",
       "arduino": {
-        "tests": ["cdc_echo", "hid_inout", "msc_ramdisk"]
+        "tests": ["cdc_echo", "cdc_dtr", "hid_inout", "msc_ramdisk"]
       }
     },
     {
@@ -13,7 +13,7 @@
       "uid": "2B0DC7A45781189E",
       "probe": "E663AC91D3359B38",
       "arduino": {
-        "tests": ["cdc_echo", "hid_inout", "msc_ramdisk"]
+        "tests": ["cdc_echo", "cdc_dtr", "hid_inout", "msc_ramdisk"]
       }
     },
     {

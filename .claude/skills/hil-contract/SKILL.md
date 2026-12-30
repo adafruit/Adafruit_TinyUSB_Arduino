@@ -74,6 +74,8 @@ names.
 A fixed battery per board, the roster's `arduino.tests`. Device boards (USB to this host):
 
 - `cdc_echo`: `serial_echo` echoes random payloads upper-cased.
+- `cdc_dtr`: `serial_echo` streams echoes while DTR toggles 500 times, then passes `cdc_echo`: the USB task IRQ must
+  not wedge on a TinyUSB mutex the sketch's write holds on the same core (hathach/tinyusb#4595).
 - `hid_inout`: `hid_generic_inout` echoes a 64-byte report over hidraw.
 - `msc_ramdisk`: `msc_ramdisk`'s 8 KiB disk reads back with its FAT12 `README.TXT`.
 
