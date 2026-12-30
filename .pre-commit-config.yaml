@@ -7,19 +7,8 @@ repos:
   rev: v15.0.7
   hooks:
   - id: clang-format
-    exclude: |
-      (?x)^(
-        examples/|
-        src/class|
-        src/common|
-        src/device|
-        src/host|
-        src/osal|
-        src/portable|
-        src/tusb_option.h|
-        src/tusb.c|
-        src/tusb.h
-      )
+    # the library's own sources, never the vendored TinyUSB core (update_tinyusb.py's PROTECTED_*)
+    files: ^src/(arduino/|Adafruit_TinyUSB\.h$|tusb_config\.h$)
     types_or: [c++, c, header]
 
 - repo: https://github.com/codespell-project/codespell

@@ -26,29 +26,30 @@
 #define TUSB_CONFIG_ARDUINO_H_
 
 #ifdef __cplusplus
- extern "C" {
+extern "C" {
 #endif
 
 #if defined(ARDUINO_ARCH_SAMD)
-  #include "arduino/ports/samd/tusb_config_samd.h"
+#include "arduino/ports/samd/tusb_config_samd.h"
 
 #elif defined(ARDUINO_NRF52_ADAFRUIT)
-  #include "arduino/ports/nrf/tusb_config_nrf.h"
+#include "arduino/ports/nrf/tusb_config_nrf.h"
 
 #elif defined(ARDUINO_ARCH_RP2040)
-  #include "arduino/ports/rp2040/tusb_config_rp2040.h"
+#include "arduino/ports/rp2040/tusb_config_rp2040.h"
 
 #elif defined(ARDUINO_ARCH_ESP32)
-  // do nothing since we force include "arduino/ports/esp32/tusb_config_esp32.h" in tusb_option.h
+// do nothing since we force include "arduino/ports/esp32/tusb_config_esp32.h"
+// in tusb_option.h
 
 #elif defined(ARDUINO_ARCH_CH32) || defined(CH32V20x) || defined(CH32V30x)
-  #include "arduino/ports/ch32/tusb_config_ch32.h"
+#include "arduino/ports/ch32/tusb_config_ch32.h"
 
 #elif defined(ARDUINO_ARCH_STM32) || defined(ARDUINO_ARCH_ARDUINO_CORE_STM32)
-  #include "arduino/ports/stm32/tusb_config_stm32.h"
-  
+#include "arduino/ports/stm32/tusb_config_stm32.h"
+
 #else
-  #error TinyUSB Arduino Library does not support your core yet
+#error TinyUSB Arduino Library does not support your core yet
 #endif
 
 // Debug TinyUSB with Serial1
@@ -57,7 +58,7 @@
 #endif
 
 #ifdef __cplusplus
- }
+}
 #endif
 
 #endif
