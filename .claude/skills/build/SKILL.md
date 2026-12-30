@@ -47,9 +47,9 @@ quotes `firstError` (and `error`). Each `warnings` entry is quoted in `notes`.
 - **Selection is the script's**, first match per path, and `paths[].reason` says why:
   - `src/arduino/ports/<mcu>/` and `src/portable/<vendor>/<driver>/` build that MCU family's representatives
     (`REPRESENTATIVES`: rig boards first, then each distinct stack or core: RP2350 beside RP2040, SAMD21 beside SAMD51,
-    the RP2040 native-host build, the ESP32-P4's high-speed OTG, and WCH alongside community CH32), every example each
-    one may build. `analog/max3421`, all other `src/` code and `library.properties` build every family's
-    representatives.
+    the RP2040 native-host build, the ESP32-P4's high-speed OTG, WCH alongside community CH32, and the Metro
+    CH32V467's USBHS), every example each one may build. `analog/max3421`, all other `src/` code and
+    `library.properties` build every family's representatives.
   - A port or driver no CI platform builds (`ports/stm32`, `st/stm32_fsdev`, `renesas/rusb2`) is uncovered.
   - The headers the cores compile their own sources against (`CORE_CONSUMED`: `Adafruit_TinyUSB_API.h`,
     `Adafruit_USBD_CDC.h`, `Adafruit_USBD_Interface.h` under `src/arduino/`) are uncovered: both cores include
@@ -57,9 +57,7 @@ quotes `firstError` (and `error`). Each `warnings` entry is quoted in `notes`.
     core's usbstack flags), so no build here shows a change to them working.
   - A sketch dir under `examples/` builds on every board in the table whose ci-arduino filters allow it.
     `MassStorage/msc_esp32_file_browser` builds on none (its `.test.only` names funhouse, magtag and metroesp32s2,
-    in neither this table nor CI's matrix). `MassStorage/msc_sdio_ch32` is explicitly excluded by `.none.test.only`
-    because the matrix has no Metro CH32V4x7 SDIO target. No build here compiles either example, and
-    `test_build.py` pins that list.
+    in neither this table nor CI's matrix); `test_build.py` pins that.
   - This script builds its tests plus a `serial_echo` smoke build per image kind (`raspberry_pi_pico`,
     `metro_m4_express`, `adafruit_metro_esp32s3`); the HIL harness and rosters (`.claude/skills/hil-contract/scripts/`,
     `test/hil/`) and the HIL workflow (`HIL_WORKFLOW`) run every contract test but the build's and select every roster
