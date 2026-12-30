@@ -163,9 +163,6 @@ extern "C" {
 #define CFG_TUH_MAX3421_ENDPOINT_TOTAL (8 + 4 * (CFG_TUH_DEVICE_MAX - 1))
 #endif
 
-// Size of buffer to hold descriptors and other data used for enumeration
-#define CFG_TUH_ENUMERATION_BUFSIZE 256
-
 // Number of hub devices
 #define CFG_TUH_HUB 1
 

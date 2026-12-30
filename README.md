@@ -27,6 +27,32 @@ Host stack is available with either addition of MAX3421E hardware (e.g [Host Fea
 
 Note: Host stack is still work-in-progress
 
+#### Enumeration buffer size
+
+A device whose configuration descriptor is longer than `CFG_TUH_ENUMERATION_BUFSIZE` (256 bytes by default), e.g. an
+audio + MIDI interface, fails to enumerate. The buffer is static RAM, so raise it only as far as your device needs.
+Do not set it below 256: string descriptors of up to 255 bytes are read into it without a length check, so a smaller
+buffer can overflow.
+
+A `#define` in the sketch has no effect: the stack is compiled separately. Set it as a compiler flag for the C files:
+
+- arduino-cli:
+
+  ```bash
+  arduino-cli compile --build-property "compiler.c.extra_flags=-DCFG_TUH_ENUMERATION_BUFSIZE=1024" ...
+  ```
+
+- Arduino IDE: put this line in a `platform.local.txt` beside the core's `platform.txt`. It applies to every sketch
+  built with that core, and a core update removes the file.
+
+  ```
+  compiler.c.extra_flags=-DCFG_TUH_ENUMERATION_BUFSIZE=1024
+  ```
+
+- ESP32 core: a file named `build_opt.h` in the sketch folder containing only `-DCFG_TUH_ENUMERATION_BUFSIZE=1024` also
+  works, in the IDE and arduino-cli. The core's own files warn that the macro is redefined; they do not use it.
+- PlatformIO: `build_flags = -DCFG_TUH_ENUMERATION_BUFSIZE=1024` in `platformio.ini`.
+
 ## Supported Cores
 
 There are 2 type of supported cores: with and without built-in support for TinyUSB. Built-in support provide seamless integration but requires extra code added to core's source code. Unfortunately it is not always easy or possible to make those modification.
