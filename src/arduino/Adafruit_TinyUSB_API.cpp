@@ -50,7 +50,8 @@ void TinyUSB_Device_Task(void) {
 }
 #endif
 
-#ifndef ARDUINO_ARCH_ESP32
+// RP2040 has its own implementation since it needs mutex for dual core
+#if !defined(ARDUINO_ARCH_ESP32) && !defined(ARDUINO_ARCH_RP2040)
 void TinyUSB_Device_FlushCDC(void) {
 #if CFG_TUD_CDC
   uint8_t const cdc_instance = Adafruit_USBD_CDC::getInstanceCount();
